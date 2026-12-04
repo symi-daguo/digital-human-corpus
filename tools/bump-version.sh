@@ -94,11 +94,16 @@ v=sys.argv[1]
 p='desktop/package.json'
 d=json.load(open(p,encoding='utf-8')); d['version']=v
 open(p,'w',encoding='utf-8').write(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
-for p,pat in [('desktop/src-tauri/tauri.conf.json', r'("version":\s*")[^"]*(")'),
-              ('desktop/src-tauri/Cargo.toml', r'(?m)^(version = )"[^"]*"')]:
-    s=open(p,encoding='utf-8').read()
-    s=re.sub(pat, lambda m: m.group(1)+v+(m.group(2) if m.lastindex and m.lastindex>1 else '"'), s, count=1)
-    open(p,'w',encoding='utf-8').write(s)
+# tauri.conf.json：保留两边的引号
+p='desktop/src-tauri/tauri.conf.json'
+s=open(p,encoding='utf-8').read()
+s=re.sub(r'("version":\s*")[^"]*(")', lambda m: m.group(1)+v+m.group(2), s, count=1)
+open(p,'w',encoding='utf-8').write(s)
+# Cargo.toml：整行替换，避免正则捕获组歧义
+p='desktop/src-tauri/Cargo.toml'
+s=open(p,encoding='utf-8').read()
+s=re.sub(r'(?m)^version = "[^"]*"$', f'version = "{v}"', s, count=1)
+open(p,'w',encoding='utf-8').write(s)
 PYEOF
 
 # 5. SKILL.md 服务版本

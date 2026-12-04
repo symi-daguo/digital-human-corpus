@@ -105,7 +105,7 @@ android {
         // versionCode 每次发新包必须 +1（同签名可覆盖安装、不丢数据）。
         // 三路审查（ponytail / UI-UX / 技术栈）修复 + 依赖升级。
         versionCode = 2
-        versionName = "0.0.2"
+        versionName = "0.0.3"
         // 出厂默认服务端地址：取自不入库的 dh.properties（见文件顶部说明），
         // 缺文件时为空串 —— 仓库里不出现任何内网/公网地址字面量。
         buildConfigField("String", "DEFAULT_MAC_HOST", "\"$defaultMacHost\"")

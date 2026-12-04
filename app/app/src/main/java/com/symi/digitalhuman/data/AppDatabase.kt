@@ -120,9 +120,11 @@ abstract class AppDatabase : RoomDatabase() {
                 ctx.applicationContext, AppDatabase::class.java, "digital-human.db"
             )
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                // 仅在降级（装回旧版）时重建：降级无法自动迁移，且旧版本读不懂新列。
-                // 参数 true = 降级时清空全部表（无参重载已废弃）。
-                .fallbackToDestructiveMigrationOnDowngrade(true)
+                // 降级必须显式报错，绝不静默清库。
+                // fallbackToDestructiveMigrationOnDowngrade(true) 会在装回旧版时清空
+                // session/segment/report 全部历史（实测 2026-12-04：重装旧 APK 后
+                // 段 ID 从 1 重来、音频文件还在但转写与日报全丢）。宁可 App 起不来
+                // 让用户升级回来，也不能让录音记录无声无息消失。
                 .build().also { inst = it }
         }
     }
