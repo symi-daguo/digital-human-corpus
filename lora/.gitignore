@@ -1,0 +1,15 @@
+# 训练中间产物
+*.safetensors
+!releases/**/*.safetensors
+0000*
+peft*/
+adapters*/
+data/raw/*.log
+data/raw/*.tmp
+*.log
+
+# 训练语料与产物不入库（2026-12-03）
+# 理由：raw.jsonl / clean-*.jsonl 是真实语料（含隐私），releases/*.gguf 是二进制产物
+# 需要的人按 lora/README.md 的流程自己生成
+data/
+releases/

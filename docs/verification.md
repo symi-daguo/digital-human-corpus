@@ -1,0 +1,504 @@
+
+---
+
+## §50 安卓端装机验收（2026-12-02 立，因事故而来）
+
+### 为什么加这一节
+
+v1.3.10~v1.3.14 五个版本「编译通过、装机 Success、health ok、FATAL 0」，
+但**一采集就崩**：
+
+```
+java.lang.UnsatisfiedLinkError: dlopen failed:
+  library "libsherpa-onnx-jni.so" not found
+    at com.k2fsa.sherpa.onnx.Vad.<clinit>
+```
+
+**旧验收为什么漏掉**：
+
+1. `health` 能通是因为 Ktor 服务先起，**VAD 是采集启动那一刻才加载 so**
+2. 装完 `logcat` 已经在滚后面的日志，`grep FATAL` 抓到的是**别的进程**
+3. 只装了、没触发采集，根本没走到崩的那一行
+
+### 必修项（缺一项就算没验）
+
+```sh
+D=<device>
+
+# 1. 装
+adb -s $D install -r app-arm64-v8a-release.apk
+
+# 2. 【关键】native 库必须在 APK 里
+unzip -l app-arm64-v8a-release.apk | grep 'lib/arm64.*\.so'
+# 期望 ≥4 个，且必须有 libsherpa-onnx-jni.so
+# 空 → 这一版一定崩，别装
+
+# 3. 启动并等采集真正跑起来
+adb -s $D shell am start -n com.symi.digitalhuman/.ui.MainActivity
+sleep 15
+adb -s $D logcat -d | grep "recordLoop 开始"
+# 期望看到 "recordLoop 开始: session=NNN"
+# 没有 → 采集没起，看下面的 VAD 日志
+
+# 4. 【关键】VAD 加载成功（上次崩在这里）
+adb -s $D logcat -d | grep -E "VadModelConfig|sherpa-onnx.*error"
+# 期望有 VadModelConfig(...)，且没有 UnsatisfiedLinkError
+
+# 5. 会话期间 FATAL 必须为 0（清一次 logcat 再看，避免抓到历史）
+adb -s $D logcat -c && sleep 20 && adb -s $D logcat -d | grep -c "FATAL EXCEPTION"
+# 期望 0
+
+# 6. 真实录音（必须有人在说话）
+curl -s -H "X-API-Key: $KEY" http://127.0.0.1:8089/api/v1/segments?limit=3
+# 期望：最新段的 text 非空、status 至少 PENDING
+# 全是空 text 或没有新段 → 采集链路断了
+
+# 7. 清洗链路
+curl -s -H "X-API-Key: $KEY" http://127.0.0.1:8089/api/v1/segments?limit=5
+# 期望：至少一段 status=PROCESSED 且 cleaned 非空
+
+# 8. 内存与温度
+adb -s $D shell "dumpsys meminfo com.symi.digitalhuman | grep 'TOTAL PSS'"
+adb -s $D shell "ps -A -o RSS,NAME | grep -E 'llama|digitalhuman'"
+adb -s $D shell "dumpsys battery | grep temperature"
+# 参考值（2026-12-02 实测）：App PSS 554MB / llama RSS 2.2GB / 电池 30~35°C
+
+# 9. 两种模式切换
+# 设置 → 运行模式 → 点「局域网 Mac」→ 出现 Mac 服务连接项 → 切回「本机」
+# 期望：切换后右上角从「已保存」变「未保存」，再保存回「已保存」
+```
+
+### 9.1 运行模式必须**真的存得下来**（2026-12-03 补）
+
+> 这条以前是**不可能通过**的：`SettingsStore.update` 连 `mode` 形参都没有，
+> `K.mode` 全仓只有读、没有写 → 「局域网 Mac」永远存不下来，App 锁死在 LOCAL。
+> 设置页点「局域网 Mac」→ 保存 → 重启后又变回「本机」，而 UI 全程看不出异常
+> （保存按钮照样变灰、顶部照样显示「已保存」）。
+
+**必须跨进程重启验证**，只看界面不算数：
+
+```sh
+# 1. 设置页切到「局域网 Mac」→ 保存
+# 2. 强杀 App（不是切页面，是真的杀进程）
+adb -s $D shell "am force-stop com.symi.digitalhuman"
+# 3. 重新拉起
+adb -s $D shell input keyevent KEYCODE_WAKEUP
+adb -s $D shell wm dismiss-keyguard || true
+adb -s $D shell am start -W -n com.symi.digitalhuman/.ui.MainActivity
+# 4. 读服务端实际生效值（不是 UI 显示值）
+adb -s $D forward tcp:8089 tcp:8089
+curl -s http://127.0.0.1:8089/api/v1/settings | python3 -c "import sys,json;print(json.load(sys.stdin)['mode'])"
+# 期望：LAN（切回本机后应再读出 LOCAL）
+```
+
+同样的验收适用于「唤醒后由谁应答」（agentTarget）与「每批清洗条数」（cleanBatchSize）
+—— 这三个字段以前**改了等于没改**。
+
+### 端口转发会掉
+
+App 重启后 `adb forward` 失效，表现为 `curl 127.0.0.1:8089` 完全没响应（连 HTTP 头都没有）。
+**不是 App 崩了**，先重做 forward：
+
+```sh
+adb -s $D forward --remove-all
+adb -s $D forward tcp:8089 tcp:8089
+adb -s $D forward tcp:1239 tcp:1239
+```
+
+### 云端 IP / 内网 IP 的边界
+
+设置页「Agent 接入」会显示手机内网 IP，「Mac 服务连接」会显示用户填的中转地址。
+**这是 UI 给客户配置用的，不是交付物**。红线是：
+
+- **仓库代码里**：`git grep "124.223|192.168"` 必须为 0
+- **对外材料里**：截图要打码
+
+实测 2026-12-02：代码里 `relayAddress` 默认值为空字符串，云主机 IP 只存在用户手机的 DataStore 里。
+
+---
+
+## §51 1B 自训清洗模型全链路验收（2026-12-03）
+
+### 一、转换器必须做 q/k 行置换（否则模型全废）
+
+判据不是「能加载能生成」，而是**输出质量**：
+
+```sh
+# ① 转换后转 GGUF 并起服务
+python3 tools/training/hf_to_gguf.py --hf out/fused --template $TPL --out out/ft.gguf
+llama-quantize out/ft.gguf out/ft-Q4_K_M.gguf Q4_K_M
+llama-server -m out/ft-Q4_K_M.gguf --host 127.0.0.1 --port 8965 -t 8 -c 4096 --jinja
+
+# ② 真盲测（手机当天未上传的段 → 天然不在训练集）
+python3 tools/training/eval_real_blind.py --model out/ft-Q4_K_M.gguf \
+  --source phone --phone-port 8089 --port 8965 --n 200 --no-server \
+  --sys-prompt-file lora/prompts/clean_strong_v1.txt --out out/blind.json
+```
+
+| 指标 | 未置换（错） | 已置换（对） |
+|---|---|---|
+| 有输出 | 151/200 | **200/200** |
+| 术语保留率 | 0.738 | **0.983** |
+| 客服话术命中 | 40% | **0%** |
+| 崩坏合计 | 76% | **2%**（逐条核对全为检测器误报） |
+
+定位手法（可复用）：把**官方基线 GGUF** 与**你的 HF 权重**逐行做相关，
+若「官方第 i 行 ↔ HF 第 best[i] 行」而 best 不是原位、却有规律排列 → 置换问题。
+
+### 二、推理协议
+
+- 1B 走 **`/completion` + 手工拼 prompt**（App 侧 `LlmBridge.forwardCompletion`）。
+- 不能走 `/v1/chat/completions`：MiniCPM5 的模板会给 assistant 起始追加
+  `<think>\n\n</think>\n\n`，而训练时没有 → 输出为空。
+- prompt 形态（与 mlx_lm 训练渲染逐字一致）：
+  ```
+  <|im_start|>system\n{系统提示}<|im_end|>\n
+  <|im_start|>user\n[HH:mm] [说话人N] {原文}<|im_end|>\n
+  <|im_start|>assistant\n
+  ```
+
+### 三、真机端到端（红米 25053RT47C，Android 15）
+
+```sh
+# ① 推模型（688MB）
+adb -s $D push out/ft-Q4_K_M.gguf /data/local/tmp/smarthome/models/minicpm5-1b-ft-Q4_K_M-v2.gguf
+# ② 起服务（脚本：lora/kit/scripts/start-phone-mc1b.sh）
+adb -s $D shell "sh /data/local/tmp/smarthome/start_mc1b.sh 4096 4"
+# ③ 确认 App 走的是 1B 通道
+curl -s http://127.0.0.1:1239/props | tr ',' '\n' | grep model_path
+#   → models/minicpm5-1b-ft-Q4_K_M-v2.gguf（App 按路径里的 minicpm 自动切协议）
+# ④ 换模型后重洗历史段
+curl -s -X POST http://127.0.0.1:8089/api/v1/segments/reclean -H "X-API-Key: $KEY" -d '{}'
+#   → {"cleared":506,"started":true}
+```
+
+实测：506 段重洗，1B 逐段处理（≈1 秒/段），抽样结果：
+
+| 原文 | 清洗稿 |
+|---|---|
+| 就是我们希望的是整个交互会有一种真实的感觉，就好像是现实世界的这种真实效果。 | 我们希望整个交互具备一种真实感，仿佛现实世界所呈现的真实效果。 |
+| 你先完成本项目的get up的仓库提交，再继续开发，避免好恢复。 | 您需完成项目获取 Up 仓库提交，并继续开发，以避免恢复。 |
+| 我看到草个APP还冷清啊？冷静我们就走了。 | 我看到草个 APP 还在冷清。 |
+
+⚠️ 已知瑕疵：1B 偶尔给正文加 Markdown 粗体（`**立刻**`），日报页会显示成字面星号。
+
+---
+
+## §52 训练前脱敏闸门验收（2026-12-03，永久生效）
+
+> 红线：真实隐私数据一律不进训练集。脱敏没过 → 不许开训。
+
+### 闸门工具
+
+`tools/training/sanitize_audit.py`（三段式，每段留证）：
+
+```bash
+python3 tools/training/sanitize_audit.py \
+  --sanitizer <内部>/corpus-minicpm5/scripts/sanitize.py \
+  --in  data/raw/xxx.jsonl --out data/sanitized/xxx.san.jsonl
+# 退出码 0 = 可以开训；1 = 不要开训
+```
+
+### 本轮实测（7 个语料文件）
+
+| 语料 | 样本 | 脱敏后 | 残留扫描 |
+|---|---|---|---|
+| corpus_all（win 全量） | 11,888 | 11,888 | ✅ 干净 |
+| phone_full（teacher 蒸馏） | 2,698 | 2,698 | ✅ 干净 |
+| real_voice（真机口语·教师弱改写） | 3,999 | 3,999 | ✅ 干净 |
+| real_voice_strong（真机口语·强改写） | 2,398 | 2,398 | ✅ 干净 |
+| tool_data（工具调用合成） | 2,330 | 2,330 | ✅ 干净 |
+| domain_chat（行业/知识/路由） | 1,200 | 1,200 | ✅ 干净 |
+| v10_clean（v10 风格补充） | 663 | 663 | ✅ 干净 |
+
+**终检：24,918 行递归扫描 → 残留 0 处**（手机号 / 真人名 / 密钥 / 本机路径全查）。
+
+### 本轮补录的 13 个真人称呼（原来漏网）
+
+| 类别 | 项数 | 出现次数 | 判定依据 |
+|---|---|---|---|
+| 本人昵称（含同音变体） | 1 | 208 | 语料里反复出现的自称呼 |
+| 门店 / 客户侧具体人 | 11 | 3~120 | 出现在门店、电信、营销语境，能从上下文指到具体的人 |
+| 既是品牌名也是人称呼 | 1 | 13 | 需按上下文判定，不能一刀切 |
+
+**词表本身在内部工作区，不入公开仓库**（把真名放进公开仓库等于公开它）。
+本文只保留计数与判定方法，**不保留字面**——上一版这里列了全名，等于自己把词表公开了。
+
+### 工具本身踩到的三个坑（都会导致「以为干净，其实没干净」）
+
+1. **只洗白名单字段** → 真实人名藏在 `heading` / `file` / `category` 里。
+2. **只洗顶层** → 真实人名藏在嵌套的 `meta` 里（`.meta.heading` / `.meta.file`）。
+   → 现在是**递归洗所有字符串叶子**（`md5`/`source`/`tools` 除外）。
+3. **机器生成的结构化内容被当自由文本处理** → `<function …>` 被当 HTML 标签整段剥掉；
+   受控 system prompt「你是智能家居管家」被改成「某智能家居公司管家」。
+   → 这两类先换哨兵、脱敏后再换回来。
+
+另：引擎正则漏掉的形态（邮箱紧贴中文时匹配不到）由工具自己补掩码；
+中文人名**不做泛化替换**（泛化正则会把「客厅总」「汇总」全洗掉），
+只按显式词表掩码 + 出「疑似人名复核清单」给人看。
+
+---
+
+## §53 多任务域（清洗 + 对话/工具调用）验收（2026-12-03）
+
+### 数据集（full6）
+
+| 项 | 值 |
+|---|---|
+| 合并后 | 13,288 → 去重 **9,231** |
+| 清洗域 | 5,599（真机口语改写 + teacher 蒸馏 + v10 风格） |
+| 对话域 | 3,632（工具调用 2,330 + 行业/知识/路由 1,200 + 术语 316） |
+| 清洗域改写幅度 | 中位 **50.1%** |
+| 超长过滤 | 丢 257 条（最长 4,501 token）——不丢会 NaN |
+| 跨集泄漏 | **0** |
+
+### 训练
+
+- **第 280 步 NaN**（第 4 轮）→ 根因：超长样本被截到 1024 后 **assistant 段整段被切掉**，
+  标签全是 -100 → loss = 0/0 = NaN → 权重全 NaN。
+  修法：`build_dataset.py --max-tokens` 训练前过滤 + 训练脚本加 NaN 护栏。
+- 修后 3,000 步 **NaN 计数 0**。
+
+### 工具调用（held-out：40 条控制 + 366 条负样本）
+
+| 阶段 | 控制样本准确率 | 说明 |
+|---|---|---|
+| 第一版数据 | 42.5% | 区域乱填（模型一律填「客厅」）+ 14/40 不出调用 |
+| 修数据后 | 待复测 | 区域只在句中出现时标注；工具样本 860→2,030、知识样本 2,212→1,200 |
+
+### ⚠️ 部署级结论：`llama-server` **不能**加 `-sp`（2026-12-04 更正）
+
+MiniCPM5 词表里 `<function`(18) `</function>`(19) `<param`(20) `</param>`(21) 是
+**CONTROL token**，llama.cpp 默认不打印 control token →
+工具调用被剥成 ` name="control_device"> name="area">厨房…`（**准确率直接掉到 0%**）。
+
+上一版在这里写「加 `-sp` 即恢复」——**实测是错的**。`-sp` 确实能把标签打出来，
+但手机（build 12843）与 Mac（build 12774）两版 llama.cpp 都会把整个输出打成
+`******` 垃圾，清洗域与对话域一起废掉。详见下文 §「`-sp` 不可用」。
+
+→ 结论：**结构化 XML 工具调用这条路在当前 llama.cpp 上走不通**。
+改走**自然语言意图**（模型直接说「将客厅灯光打开」），由 Hermes 规则层解析，
+实测 14/14 = 100%。
+
+### 清洗能力（上一版模型，已在真机验证）
+
+真机盲测 200 段（当天 LOCAL 未上传 → 天然不在训练集）：
+有输出 151→**200/200**；术语保留 0.738→**0.983**；客服话术 40%→**0%**；崩坏 76%→**2%**（逐条核对全为检测器误报）。
+
+### 已知边界
+
+- 1B 不做日报总结 → 挪到桌面端，手机留规则版兜底。
+- 术语纠正仍弱 → 留给 4B。
+- 离线设备控制的**执行端**（HA 凭据放手机上）还没做——产品/安全决策，待定。
+
+---
+
+## §54 明日接续清单（2026-12-04 早上）
+
+> 2026-12-03 23:xx 按用户要求给 Mac 设了 **00:41 自动关机**，第 5 轮训练会被打断。
+> 状态与接续步骤如下（checkpoint 每 100 步存一次，不会丢）。
+
+### 训练状态
+
+| 项 | 值 |
+|---|---|
+| 轮次 | 第 5 轮（`data/full6` / `out6`，3000 步 / lr 5e-5 / GA 4） |
+| 关机时进度 | 约 **1,700~2,000 / 3,000 步**（NaN 计数 0 ✅） |
+| checkpoint | `mlx-train/out6/v2/0XXXX00_adapters.safetensors`（每 100 步一个） |
+| 日志 | `/tmp/dh-chain6.log`（含完整 loss 轨迹） |
+
+### 早上按这个顺序做
+
+```bash
+cd "$WORK"                       # 工作目录（见 tools/training/pipeline.sh 的 WORK 默认值）
+# ① 先把最后一个 checkpoint 落成 fuse 认的 adapters.safetensors
+ls -t out6/v2/000*_adapters.safetensors | head -1
+cp "$(ls -t out6/v2/000*_adapters.safetensors | head -1)" out6/v2/adapters.safetensors
+# ② fuse + 转 GGUF（注意：转换器已带 q/k 行置换，别改）
+DATA=data/full6 OUT=out6 N=40 bash <repo>/tools/training/pipeline.sh build
+# ③ 工具调用评测（手机端 llama-server **不要**加 -sp：能打印 CONTROL token，
+#    但两版 llama.cpp 都会把输出打成 ****** 垃圾）
+python3 <repo>/tools/training/eval_tool_call.py --model out6/minicpm5-1b-ft-Q4_K_M.gguf \
+  --data data/full6/test.jsonl --protocol completion --port 1239 --n 120
+# ④ 清洗盲测（Mac，/completion 协议）
+python3 <repo>/tools/training/eval_real_blind.py --model out6/minicpm5-1b-ft-Q4_K_M.gguf \
+  --source phone --phone-port 8089 --port 8981 --n 200 --no-server \
+  --sys-prompt-file <repo>/lora/prompts/clean_strong_v1.txt
+```
+
+### 手机端现状（已锁屏）
+
+- llama-server：1B `minicpm5-1b-ft-Q4_K_M-v3.gguf`（**带 -sp**），端口 1239，RSS 1.26GB。
+- App：**v1.3.48** 已安装，采集循环在跑。
+- 内存：MemAvailable 3.86GB / 11.5GB ✓；日志最大 96KB ✓；logcat 已清空。
+
+### 未决事项（需要产品/安全决策）
+
+1. **离线设备控制的执行端**：1B 能出结构化工具调用（XML），但**谁来执行**还没定——
+   手机端要控制设备就得把 HA 凭据放到手机上（安全边界问题）。
+   当前形态：HA 控制仍由桌面端 Hermes 的确定性规则层负责（`server/app/ha_client.py` 明确只读）。
+2. **日报总结**：1B 做不了 → 挪到桌面端，或手机端保留规则版兜底。
+3. **术语纠正**（凯恩克斯→KNX 这类）：1B 明显弱 → 留给 4B。
+
+---
+
+## §55 2026-12-04 真机复评：Mac 侧评测数字作废，1B 达标
+
+### 一、Mac 上的 llama.cpp 跑不了 MiniCPM5
+
+| 运行时 | 官方基线 GGUF | 我们转换的 GGUF（未置换 / 置换） |
+|---|---|---|
+| Mac llama.cpp **1.1.0 (b12774)** | ❌ `******` 垃圾 | ❌ 垃圾 |
+| 手机 llama.cpp **1.1.0-dev (b12843)** | ✅ 正常 | ✅ 两者都正常 |
+
+⇒ **2026-12-03 在 Mac 上跑出来的所有数字（76% 崩坏、2%、42.5%、0%）都是这台机器的 bug。**
+⇒ **评测必须在手机上跑**（本节所有数字都来自手机）。
+
+### 二、1B 在真机上的实测（当前线上模型 = 第 3 轮产物）
+
+**清洗（真机盲测，200 段当天未上传 → 天然不在训练集）**
+
+| 指标 | 结果 |
+|---|---|
+| 有输出 | **200/200** |
+| 客服话术（强特征） | **0** |
+| 复述 prompt 条目 | **0** |
+| 数字乱码 | 3（全是「阿0」「8银行18钱」「付款密码601001001」这类数字密集原句 → **误报**） |
+| **崩坏合计** | **3/200 = 1.5%（逐条核对全是误报 → 真实崩坏 ≈ 0）** |
+| 输出/输入长度比 | 0.878｜术语保留 0.983 |
+
+**HA 意图（自然语言 → Hermes 规则层那条路，手机 chat 端点实测）**：**14/14 = 100%**
+
+→ 对照用户给的判据「1B 达到 HA ≥95%」：**达标**。
+
+### 三、两个新踩的坑
+
+1. **`-sp` 不可用**：`-sp`（special tokens output enabled）能把 CONTROL token 里的
+   `<function`/`<param>` 标签打出来，**但会直接把输出打成 `******` 垃圾**
+   （Mac b12774 与手机 b12843 都复现）→ 结构化工具调用这条路暂时走不通，
+   改走自然语言（模型说「将客厅灯光打开」，Hermes 规则层解析，100%）。
+2. **换运行时必须重跑基线**：不能拿旧机器上的数字下结论（本项目已经吃过一次大亏）。
+
+### 四、待办：对话域会污染清洗域
+
+第 5/6 轮把「对话域」（管家 prompt + tools）并进训练后：
+
+- MLX 里模型正常（清洗 prompt 的 top-1 token 就是正确改写的首字）
+- **llama.cpp 里清洗域直接退化成 `******`**，对话域却正常
+
+已排除：标签掩码错位（对齐正确）、数据里有复述/带标签样本（没有）、权重溢出 F16（没有）、
+q/k 行序（置换/不置换的 out3 在手机上都正常）。
+→ **下一步**：二分层训练（清洗域 + 仅工具域，不带知识样本）定位污染源；
+  或直接放弃 XML 工具调用形态（Hermes 规则层已 100%）。
+
+---
+
+## §56 v1.3.49：三路审查 + 修复 + 双端装机验证（2026-12-04）
+
+### 一、审查范围与结论
+
+用 ponytail（死代码/无效文件）、UI/UX（三端界面）、开源合规与隐私历史三路并行审查。
+**最重要的一条不在代码里**：公开仓库的 GitHub 远端仍按 SHA 提供 2026-12-03 purge 之前的
+全部内容（实测 `GET /commits/528ad8a…` → HTTP 200，contents API 可直接下载原始语料）。
+
+### 二、已修（工作树，本版本）
+
+| 类别 | 内容 |
+|---|---|
+| **P0 隐私** | `docs/verification.md` 与 `docs/minicpm5-training-guide.md` 原本在公开仓库里**逐行列出 13 个真人称呼**，同段落还写着「词表不入公开仓库」——自相矛盾。改成只留计数与判定方法。`lora/terms/smarthome_terms.json` 的占位符原本用了与真人同名的「某总」类称呼（占位符撞真名 = 等于没脱敏），换成 `客户甲/乙/丙`。 |
+| **P0 隐私** | `LocalApiServer.kt` 注释里的内网 IP 字面量 → 文字描述；`NOTICE.md` §四原本有三处**不实陈述**（「已从全部历史移除」「无内网地址残留」），改成如实的处置状态表 + 未解决边界。 |
+| **P1 隐私** | 10 个文件里的本机绝对路径（含用户名）→ `__file__` 推导或 `$HOME`/环境变量。 |
+| **P0 功能** | `server/start-all.sh` + `keepalive.sh` 的 `$(date +%H)` 未加 `10#`：每天 **08:00–09:59** 必崩（`09: value too great for base`）。实测复现并证明修复。 |
+| **P0 UI** | 录音权限被拒后**全程零提示** —— App 看起来正常但一句都不录，无从排查。加了权限闸门页（去授权 / 打开系统设置两条出路）+ `LifecycleResumeEffect` 重查。 |
+| **P0 UI** | 分页页码可渲染「3/1」且列表同时谎报「暂无录音片段」（保留期清理让 `totalPages` 变小而 `page` 不变）。读时 `coerceIn` 夹取。 |
+| **P0 UI** | 删除声纹角色：28dp 触控 + 点一下直接删。补到 48dp + 二次确认（Mac 端本来就有，两端不一致）。 |
+| **对比度** | 三端共 6 组 token 按 WCAG AA 实算重定（Android `TextFaint` 2.28→4.66、Mac 亮色 tertiary 2.88→4.58、Mac 亮色五个强调色 2.75~3.89→4.53~5.18、console 浅色 teal/faint/amber 3.43/3.06/4.41→4.62/4.57/4.82、深色 indigo 4.33→5.11）。提亮后与次级色撞色的，**同步上移次级色保层级**。 |
+| **Mac** | 「服务在跑但 API 失败」时错误永不显示（条件写成 `service.status != .running`）；5 个 ≈10pt 图标按钮补到 24pt + `accessibilityLabel`（原来只有 `.help()`，VoiceOver 读不到）。 |
+| **文档** | `-sp` 的错误结论在 `start-phone-mc1b.sh`、`docs/verification.md` 两处自相矛盾，统一改成「不可用」；`lora/README.md` 的 `mac_port: 8088` 示例加更正注记（8088 是另一套服务的 nginx，数字人服务是 8766）。 |
+| **版本** | `tools/check-version.sh` 把五个文件都跟 `VERSION` 比，与 `bump-version.sh` 文件头的「两条版本线」约定冲突，导致自检**永远 FAIL**。改成应用线两处互比、壳线三处互比、跨线不比。 |
+| **删除** | `docs/deployment.md` 逐字节重复的 86 行（§十八 出现两次）；`tools/jni-vad-probe/`、`tools/realdevice/`（零引用）；`lora/prompts/app_clean_v1.txt`、`teacher_prompt_v3.txt`（零引用）。 |
+
+### 三、双端装机验证（实测）
+
+**手机**（红米 25053RT47C，USB `e7b847e0`）：`versionName=1.3.49`、`versionCode=114`、
+`lastUpdateTime=2026-12-04 09:33:49`；`capture_service` + `guard_service` 两个前台服务
+`isForeground=true`；采集循环在跑。APK 内已核对含权限闸门文案、删除确认文案与新 `TextFaint` 色值。
+
+**Mac**：`/Applications/数字人服务.app`（壳 1.0.7 / 应用线 1.3.49）重建并安装，自检 10 项通过；
+`https://127.0.0.1:8766/api/health` 带 token → **HTTP 200 `{"ok":true}`**；
+局域网 `https://<内网IP>:8766/api/health` 可达（401 = 鉴权正常）;
+捆绑的 `start-all.sh` / `keepalive.sh` 已是 `10#` 双修版本。
+
+### 四、审查结论里的三条**错误**（已核实，未采纳）
+
+| 审计结论 | 实测 |
+|---|---|
+| 「两个 icns 重复，删一个省 3MB」 | md5 相同但分属 Tauri 壳与 Swift 应用，是**两个 App 各自的构建输入**，删任一个都会破坏对应 App |
+| 「`run-app.sh` / `run-llm.sh` 是过期启动脚本」 | 由 `macapp/Scripts/build.sh` 生成，被 `ServiceManager.swift` 与 `server/app/llm.py` 实际调用 |
+| 「`libs.versions.toml` 有 4 条孤儿条目」 | 精确比对（dash→dot）后真孤儿 **0 条** |
+
+### 五、遗留与需决策
+
+1. **GitHub 远端 purge 前对象**（P0）：`force-push` 清不掉，只能向 GitHub Support 申请 GC
+   或删库重建（当前 forks=0 / issues=0，重建社交成本为零）。**未做，等决策。**
+2. **`refs/tags/v1.0.5` 仍带真实 Apple ID 邮箱**，且它是 GitHub 上标记 **Latest** 的 Release。
+   删 tag / 重建仓库都属于需授权的破坏性操作，**未做，等决策。**
+3. **唤醒词链**：`大锅` 是真实功能词，耦合 `config.py` 词表 + `keywords.txt` 拼音变体 + KWS onnx 模型。
+   改代码不改模型 → 唤醒必坏；改模型需重训。**属产品决策。**
+4. **手机配对仍是错的**（`mac_ip` 指向手机自己的地址、`mac_port=8088`；正确是 Mac 的局域网 IP + `8766`）。
+   手机端只有 `get` 没有写入端点，`run-as` 也被拒（release 包不可调试），**必须解锁手机在设置页改**。
+5. **已污染的 LoRA 权重**（`adapter-286.safetensors` + 两个 GGUF）由含真名语料训练，
+   即使 JSONL 全删，权重仍可被诱导复述真名 → 应从「可发布产物」清单永久移除。
+6. **README 指向的 v1.3.30 Release 不存在**（`gh release list` 只有 v1.0.5 与 v1.0.4）。
+
+---
+
+## §57 v1.3.51：技术栈复核 + 评测方法学修复（2026-12-04）
+
+### 一、联网核实的最新技术栈（2026-12-04）
+
+| 项 | 事实 |
+|---|---|
+| **MiniCPM5-15B-A2.5B** | **2026-12-03（昨天）发布**。15B 总参 / 2.5B 每 token 激活（MoE），512K 上下文，Apache-2.0。官方 36 项均分 64.4；AA Intelligence Index 11（同参数级最高）。iPhone 18 Pro Max 52 tok/s；**LCO 路径 30 tok/s @ 约 3GB 内存**。原生单轮并行工具调用。 |
+| **llama.cpp** | 最新**稳定版仍是 v1.1.0（b12774，11-26）**，无 v1.2.0。最新预发布 b12950。brew 与 GitHub tag 一致。 |
+| 硬约束 | 15B-A2.5B 要求 **b12847+**；手机实测 `build 12843`、Mac 是 `1.1.0`(b12774) → **两端都跑不了**。 |
+
+### 二、本版**没有**换模型，直说原因
+
+1. **两端运行时都不够**（b12843 / b12774 < b12847），不升级根本加载不了。
+2. **换底座必须重训 + 重跑全套验收**，等于推翻第 5 轮训练与全部真机盲测结论。
+3. **手机档 1B 没有过时** —— llmreference 在 2026-12-03 的刷新里仍标 `Current`。
+
+到 15B-A2.5B 的 6 步路径（含回滚判据）见 `docs/ARCHITECTURE.md` §4.2。
+
+### 三、评测方法学修复（本版唯一实质改动）
+
+盲测脚本 `tools/training/eval_real_blind.py` 补了四个能力，**App 侧零行为变更**：
+
+| 能力 | 为什么需要 |
+|---|---|
+| `--dump-jsonl` / `--fixed-jsonl` | 手机 `/api/v1/segments` 是 `ORDER BY startOffsetMs DESC`，采集循环一直在跑，隔几分钟前 200 段就换一批 → A/B 两组不是同一批数据，结论不成立 |
+| `--seed` | 只设 `temperature` 时 llama.cpp 每次随机种子 → A/B 同时变了被测参数和种子，差异小无法归因。已实测：本 build 把 `seed: 0` 当**固定**种子（同段同 body 连发两次输出逐字节相同） |
+| 断线重试 + `adb -s <serial>` | 原来用裸 `adb forward` + `capture_output=True`，多设备下报 `more than one device/emulator` 被吞掉 → 隧道没重建，重试三次打同一条死隧道。现在显式带 serial（从 `DH_ADB_SERIAL` 取，**不硬编码**）并检查退出码 |
+| `--min-p` | 为后续 A/B 预留 |
+
+### 四、踩到的坑（都会让结论失效，已全部修）
+
+1. **连接错误被静默记成「空输出」** → adb 隧道中途断一次，200 段里 193 段变空，
+   看起来像「模型崩了」。已补重试 + 显式报错。
+2. **单槽会被 App 自动清洗抢**：`llama-server` 实测 `-np 1`（单槽串行），
+   `CaptureService.kt:689` 在 `pending >= cleanBatchSize(10)` 时会调 1239 穿插进来。
+   跑 A/B 前后都要 `adb logcat | grep CleanBatch` 确认为空。
+3. **文档失实**：曾在 `ARCHITECTURE.md` 写「已在 v1.3.51 落地」，而当时版本是 1.3.50、
+   §6 表里无对应条目、A/B 未出结论 —— 三处失实。已改为如实口径。
+
+### 五、min_p 的结论：**未验证，App 侧未启用**
+
+llama.cpp 默认 `min_p=0.05` 会滤掉模型打破复读循环所需的低概率 token
+（OpenBMB 在 15B-A2.5B 说明里点名，建议关掉）。
+
+**但这条建议针对 15B-A2.5B，不是我们手机上的 1B，而我们的复读率本来就是 0。**
+所以 App 侧**保持原样未改**，评测工具已具备验证能力，验证后再单独出版本。
+
+A/B 五条判据（同批 200 段 / 同 seed / A 先到 200/200 / A 对上术语保留 0.983 与崩坏≈0% /
+期间无 CleanBatch 污染）写在 `docs/ARCHITECTURE.md` §4.2。

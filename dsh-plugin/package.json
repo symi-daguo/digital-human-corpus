@@ -1,0 +1,10 @@
+{
+  "name": "symi-corpus",
+  "version": "0.1.0",
+  "description": "DSH plugin: read corpus from the on-device digital-human app",
+  "type": "module",
+  "main": "./index.js",
+  "license": "MIT",
+  "private": true,
+  "keywords": ["deepseek", "deepseek-harness", "dsh", "dsh-plugin", "corpus"]
+}
