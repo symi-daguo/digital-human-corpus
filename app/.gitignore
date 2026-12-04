@@ -2,3 +2,7 @@
 # SenseVoice ASR 模型（239MB，本地从 Mac 或首次下载，不入库）
 app/src/main/assets/sensevoice/*.onnx
 app/src/main/assets/sensevoice/*.txt
+
+# 声纹模型 speaker_ecapa.onnx（37.8MB）：仓库以 .b64part 分片保存，
+# 本地构建前用 tools/restore-speaker-model.sh 还原完整文件，避免单个大文件入库。
+app/src/main/assets/speaker/speaker_ecapa.onnx
