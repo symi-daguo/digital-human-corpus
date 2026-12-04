@@ -1,0 +1,103 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Python / server
+server/.venv/
+# 只写 server/__pycache__/ 是不够的：tools/ 下的脚本一跑 py_compile 就会
+# 冒出 tools/__pycache__/，然后混进 `git add -A`。这里按目录名全量忽略。
+__pycache__/
+*.py[cod]
+server/**/*.pyc
+server/data/
+server/models/
+server/clips/
+server/certs/*.pem
+server/certs/*.key
+server/*.log
+
+# 第三方大二进制（构建前自行下载放进 app/app/libs/，不入库）
+app/app/libs/*.aar
+
+# 运行数据不入库
+*.db
+*.sqlite3
+
+# AI 协作记忆（本地）
+.ai-memory/
+.workbuddy/
+
+# 发布签名（密钥与密码不入库，务必另行备份 keystore/digitalhuman.jks）
+app/keystore/
+app/keystore.properties
+
+# Android 出厂默认服务端地址（内网 IP 属于本机部署事实，不入库；
+# 需要时从 app/dh.properties.example 复制，构建缺文件时退化为空串）
+app/dh.properties
+
+# 服务端环境变量（含 token）
+server/env.local
+
+# Kotlin 构建会话残留
+app/.kotlin/
+
+# macOS app 构建产物（含 55MB 内嵌 Python 与数百 MB 依赖，一律本地构建）
+macapp/.build/
+macapp/.cache/
+macapp/dist/
+macapp/*.dmg
+
+# Tauri/Rust 构建产物
+desktop/src-tauri/target/
+desktop/node_modules/
+
+# Windows 桌面端内嵌 Python（构建期由 desktop/Scripts/prepare-python-win.sh 生成：
+# 20MB 归档 + 解出的运行时与依赖，约 150MB，绝不入库）
+desktop/src-tauri/.runtime/
+desktop/.cache/
+
+# --- 构建缓存与产物（2026-10-23 补：此前后两条只覆盖了文件不覆盖目录，
+#     `git add -A` 会把 target/ 的上万文件吸进来）---
+desktop/src-tauri/target/
+desktop/src-tauri/.runtime/
+desktop/.cache/
+desktop/node_modules/
+__pycache__/
+**/__pycache__/
+.cache/
+
+# ---- runtime APK 的二进制产物（不进库，用 app/runtime/build-rootfs.sh 重建）----
+app/runtime/src/main/assets/rootfs.bin
+app/runtime/src/main/jniLibs/**/*.so
+
+# 回滚用的旧 AAR 备份（二进制大文件，只留本地不进仓库）
+*.aar.bak
+
+# ---- 内部自训练资料（私有，不开源、不入库）----
+# 这类文件含内部训练方案、商业口径与自训产物，只能在本机工作区使用。
+# 注意：光从 git 索引里移除不够——`git add -A` 会把它们重新吸回来，
+# 所以这里必须写进 .gitignore 双保险。
+docs/minicpm5-mac-training-2026-12-03.md
+docs/model-upgrade-2026-12-02.md
+
+# 训练工具链：**脚本入库，产物与语料不入库**（2026-12-03 改）
+# 原来整个 tools/training/ 被排除 → 脚本只存在于本机、没有版本历史、
+# 换机即丢（本轮新写的 3 个脚本就差点这样）。现在只排数据与权重：
+tools/training/data/
+tools/training/out*/
+tools/training/*.log
+tools/training/*.safetensors
+tools/training/*.gguf
+

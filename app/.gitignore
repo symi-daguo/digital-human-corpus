@@ -1,0 +1,4 @@
+
+# SenseVoice ASR 模型（239MB，本地从 Mac 或首次下载，不入库）
+app/src/main/assets/sensevoice/*.onnx
+app/src/main/assets/sensevoice/*.txt
