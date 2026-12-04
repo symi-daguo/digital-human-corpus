@@ -304,10 +304,10 @@ cd server                 # 仓库内（脚本式部署的入口目录）
   ⚠️ **不要再往系统「登录项」里加本 app**（系统设置 → 通用 → 登录项与扩展）。
   那是与本项重复的第二条自启路径，两者都在登录瞬间触发、互不知情；
   2026-09-18 实测因此出现「菜单栏两个图标，一个运行中一个未启动」，而且后启动的实例
-  会 `pkill` 掉先启动那个正在跑的服务端子进程。从 **v1.5.13** 起壳内加了
+  会 `pkill` 掉先启动那个正在跑的服务端子进程。从壳内单实例保护起壳内加了
   `flock` 单实例保护兜底（第二个实例会自己 `exit(0)`），但仍应只保留本项一条。
 
-  验证 —— **判据在 v1.5.13 变了，别再用旧的「期望 runs = 1」**：
+  验证 —— **判据已变更，别再用旧的「期望 runs = 1」**：
 
   ```bash
   launchctl print gui/$UID/com.symi.digitalhuman | grep -E "state|program|runs|last exit code"
@@ -486,7 +486,7 @@ openssl x509 -in cert.pem -noout -fingerprint -sha256
 门禁本身成了数据污染源。判据落在数据上：假工作台把收到的请求写进
 `received.jsonl`，脚本跑完读它，收不到就说明打去了别处。
 
-### 设备档案与管家角色（v1.5.0）
+### 设备档案与管家角色
 
 **动机**：多台设备接同一个服务端时，「数据归谁」「能不能用本机 Hermes」「用哪个人格」不能交给客户端自说自话。
 
@@ -698,14 +698,14 @@ Android 采集端本地也存了同一份文本（`Constants.ENROLL_SCRIPT`）�
 
 请求体：WAV 原始字节。响应：`{"ok": true, "date": "2026-09-01"}`。
 
-**多设备隔离（v1.5.0）**：`seg_id` 是**每台设备各自的自增号**，直接在服务端做主键会互相覆盖。
+**多设备隔离**：`seg_id` 是**每台设备各自的自增号**，直接在服务端做主键会互相覆盖。
 服务端用命名空间映射：注册表 `device_registry` 给每个 `install_key` 分配一个 `slot`，
 **全局 id = `slot × 10 000 000 + 本机 seg_id`**（本机号原封存在 `uploaded_segment.src_seg_id`）。
 音频文件名与库中主键都用全局 id，因此两台设备即使本机段号相同也互不覆盖。
 `install_key` 优先用客户端 `install_id`（32 位随机 hex）；老客户端没有则回落 `label:<owner_name>`。
 `/api/report/{date}` 的 `segment_flags` 回传的 `id` **仍是本机号**（客户端无需改动），并附 `install_key` 供客户端过滤他机段。
 
-**数据空间路由（v1.5.0）**：段落落进哪个租户，**由服务端设备档案决定**，不看客户端自报。
+**数据空间路由**：段落落进哪个租户，**由服务端设备档案决定**，不看客户端自报。
 `_resolve_tenant(tenant, x_tenant, install)` 三态：
 
 | 情况 | 行为 |
@@ -901,7 +901,7 @@ data/
     markers/<date>.json    手工标记（「重要时刻」卡片）
     digitalhuman.db        SQLite 权威库（段落 / 日报 / 声纹 / 设备注册表）
   backups/                 /api/backup 归档（zip；**无自动清理策略**）
-  profiles.json            **设备档案与管家角色注册表**（原子写，v1.5.0）
+  profiles.json            **设备档案与管家角色注册表**（原子写）
   tenants.json             数据空间注册表
   agent.token              Agent API 凭证（0600，启动自动生成；删除后重启即重新生成）
   llm-clean-cache.json     干净稿分块缓存

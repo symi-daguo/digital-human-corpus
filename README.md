@@ -61,13 +61,13 @@ tools/            运维脚本
 | 模型 | 体积 | 用途 | 是否已入库 |
 | --- | --- | --- | --- |
 | `sensevoice/model.int8.onnx` | 228 MB | ASR | ❌ 需自行下载（放 `app/app/src/main/assets/sensevoice/`） |
-| `speaker/speaker_ecapa.onnx` | 37.8 MB | 声纹（ERes2Net 512 维） | ✅ 已入库 |
+| `speaker/speaker_ecapa.onnx` | 37.8 MB | 声纹（ERes2Net 512 维） | ✅ 以 11 个 `.b64part` 分片入库，构建前用脚本还原 |
 | `kws/*.onnx` | 4.5 MB | 唤醒词 | ✅ 已入库 |
 | `silero_vad.onnx` | 2.2 MB | VAD | ✅ 已入库 |
 
-> 2026-12-03 更正：本节原先笼统写「不入库，按 README 下载」，但实际
-> `speaker_ecapa.onnx` / `kws/*.onnx` / `silero_vad.onnx` **一直都在仓库里**
-> （合计约 44.5 MB），只有 228 MB 的 SenseVoice 需要自己下载。
+> 声纹模型因单文件 37.8 MB 过大，仓库存的是 base64 分片
+> （`speaker_ecapa.onnx.b64part0` … `b64part10`）。克隆后先执行
+> `bash tools/restore-speaker-model.sh` 还原完整文件，脚本会校验 SHA256。
 > 三个已入库的权重许可证都允许再分发（Apache-2.0 / MIT），明细见 [`NOTICE.md`](NOTICE.md)。
 > ASR 的安装步骤见 [`docs/deployment.md`](docs/deployment.md)。
 
@@ -75,42 +75,24 @@ tools/            运维脚本
 
 ## 二、下载安装包
 
-不想自己编译的话，直接下现成产物。
+> 本仓库于 2026-12-04 因历史隐私泄露重建，**从 0.0.1 起算**。
+> 旧仓库的全部 Release（v1.0.0 / v1.0.4 / v1.0.5）已随旧仓删除，链接一律失效，请勿再从旧链接下载。
+> 新仓库目前**尚未发布任何 Release**；拿运行产物只有一条路 —— 按下面的编译步骤自行构建。
 
-**v1.0.5（目前唯一的最新 Release）** —— <https://github.com/symi-daguo/digital-human-corpus/releases/tag/v1.0.5>
-
-> ⚠️ 2026-12-04 核对：本节原先写「v1.3.30（当前版本）」并指向 `releases/tag/v1.3.30`，
-> 但 `gh release list` 显示仓库只有 **v1.0.5**（Latest）与 **v1.0.4** 两个 Release，
-> v1.3.30 **不存在**（链接 404）。仓库 `main` 已到 1.3.49，但**尚未发 Release** ——
-> 想要最新版只能自己按下面的编译步骤构建，别照着旧链接下载。
-
-| 平台 | 产物 | 大小 | 说明 |
-| --- | --- | --- | --- |
-| Android | `app-arm64-v8a-release.apk`（**337 MB**，含 228MB ASR + 512维声纹 + 唤醒词） | | **推荐**，绝大多数手机 |
-| Android | `app-armeabi-v7a-release.apk`（约 300 MB） | | 老旧 32 位设备 |
-| Android | `app-x86_64-release.apk`（约 340 MB） | | 模拟器 / 极少数 x86_64 设备 |
-| Android | `app-universal-release.apk`（约 600 MB） | | 不确定架构时用，全兼容 |
-| macOS | `DigitalHumanService-macos-arm64.dmg`（491 MB） | | **Mac 生产形态：菜单栏应用**。内嵌 Python 运行时与全部依赖，**Developer ID 正式签名 + 已通过 Apple 公证**（拖进「应用程序」即可，无需右键→打开） |
-
-**跨平台产物（v1.0.0 Release，软件版本 1.0.4）** ——
-Windows / Linux 的产物在这个 Release 里，**不在 v1.0.5**：
-<https://github.com/symi-daguo/digital-human-corpus/releases/tag/v1.0.0>
-
-| 平台 | 产物 | 大小 | 说明 |
-| --- | --- | --- | --- |
-| macOS | `DigitalHuman-1.0.4-macos-arm64-notarized.dmg`（499 MB） | | Tauri 桌面壳（Windows / Linux 同款界面）。Apple Silicon，Developer ID 正式签名**并已通过 Apple 公证** |
-| Windows | `DigitalHuman_1.0.4_x64-setup.exe`（40 MB） | | Win10/11 x64，**已内嵌 Python 运行时**，无需预装 |
-| Linux | `DigitalHuman_1.0.4_amd64.deb`（3 MB）/ `DigitalHuman_1.0.4_amd64.AppImage`（78 MB） | | 需要系统 python3 + WebKitGTK |
+| 平台 | 产物 | 构建方式 |
+| --- | --- | --- |
+| Android | `app-arm64-v8a-release.apk`（含 228MB ASR + 512维声纹 + 唤醒词） | 见 [`docs/deployment.md`](docs/deployment.md) 的 Android 章节；推荐绝大多数手机 |
+| Android | `app-armeabi-v7a-release.apk` / `app-x86_64-release.apk` / `app-universal-release.apk` | 同上，按目标架构选择 |
+| macOS | `数字人服务-X.Y.Z.dmg`（菜单栏应用，Mac 生产形态） | 见 [`docs/deployment.md`](docs/deployment.md) 的 macOS 章节；内嵌 Python 运行时与全部依赖 |
+| Windows / Linux | Tauri 桌面壳（`DigitalHuman_*.exe` / `*.deb` / `*.AppImage`） | 见 [`docs/deployment.md`](docs/deployment.md) 的跨平台章节 |
 
 > macOS 有**两个**产物，别下错：
-> **`DigitalHumanService-X.Y.Z-macos-arm64.dmg` 是菜单栏应用（Mac 上的生产形态）**，
+> **`数字人服务-X.Y.Z.dmg` 是菜单栏应用（Mac 上的生产形态）**，
 > 它把服务端（ASR / 说话人聚类 / LLM / 日报 / TTS）整个装进去，开菜单栏图标就能用；
 > `DigitalHuman-*.dmg` 是同一套服务的 Tauri 界面壳，给 Windows / Linux 用，
 > 也可以在 Apple Silicon 的 Mac 上跑，但功能与菜单栏应用一致、外形不同。
 >
-> Release 上的 dmg 文件名是 **ASCII**，本地构建产物却叫 `数字人服务-X.Y.Z.dmg` ——
-> GitHub 的 Release 资产名不接受非 ASCII，中文会被剥成 `-X.Y.Z.dmg`。
-> 两者内容一致，拖进「应用程序」后里面照旧是「数字人服务.app」。
+> 正式签名与公证需在本地构建时按 `docs/deployment.md` 配置签名材料，仓库不含签名密钥。
 
 **平台限制**：本地 LLM 走 MLX（依赖 Metal），**只有 Apple Silicon 能跑**。
 Intel Mac / Windows / Linux 上必须在工作台里把模型配成云端 API。
