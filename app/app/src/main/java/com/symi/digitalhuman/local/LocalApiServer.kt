@@ -51,10 +51,11 @@ import kotlinx.serialization.json.put
  *   POST /v1/chat/completions      转发给 runtime 的 llama-server（LlmBridge）
  *   POST /api/v1/retention         接收保留策略（echo，待写 SettingsStore）
  *   POST /api/v1/models            模型切换占位
- *   GET  /api/v1/segments          占位（接 Room 后开放）
- *   GET  /api/v1/report/{date}     占位
- *   GET  /api/v1/export            占位
- *   GET  /api/v1/audio/{date}/{id} 占位
+ *   POST /api/v1/report/import     从 Mac 导入已处理日报（本机模式历史回填）
+ *   GET  /api/v1/segments          本机段（分页）
+ *   GET  /api/v1/report/{date}     本机日报
+ *   GET  /api/v1/export            未实现
+ *   GET  /api/v1/audio/{date}/{id} 按日期+段号取原始 wav
  */
 object LocalApiServer {
 
@@ -275,6 +276,56 @@ object LocalApiServer {
                         """{"ok":true,"date":"$date","before":$before,"after":$after}""",
                         ContentType.Application.Json,
                     )
+                }
+
+                // 从 Mac 导入已处理日报（本机模式下的历史语料回填）。
+                // 本机模式不走 DailyUploadWorker 的 backfill，手机库被清后
+                // 历史日报无法回到本机；此端点让 Mac 端把 ready 的日报推回来。
+                // 只写 daily_report 一张表，不动 segment（段级数据仍以本机为准）。
+                post("/api/v1/report/import") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@post
+                    }
+                    val body = call.receiveText()
+                    val req = runCatching {
+                        kotlinx.serialization.json.Json.parseToJsonElement(body)
+                    }.getOrNull() as? kotlinx.serialization.json.JsonObject
+                    fun field(k: String): String =
+                        (req?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                    val date = field("date")
+                    if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                        call.respondText("""{"error":"bad_date"}""", ContentType.Application.Json)
+                        return@post
+                    }
+                    val existing = runCatching {
+                        com.symi.digitalhuman.data.AppDatabase.get(ctx).reportDao().of(date)
+                    }.getOrNull()
+                    val raw = field("raw")
+                    // 不覆盖本机已有的日报：本机数据总是比 Mac 回填的更权威。
+                    if (existing != null && existing.ready && existing.rawTranscript.length >= raw.length) {
+                        call.respondText(
+                            """{"ok":true,"date":"$date","skipped":"local_newer"}""",
+                            ContentType.Application.Json)
+                        return@post
+                    }
+                    val imported = com.symi.digitalhuman.data.DailyReport(
+                        date = date,
+                        rawTranscript = raw,
+                        cleanTranscript = field("clean"),
+                        summary = field("summary"),
+                        summaryCards = field("summary_cards"),
+                        generatedAt = System.currentTimeMillis(),
+                        ready = true,
+                    )
+                    val ok = runCatching {
+                        com.symi.digitalhuman.data.AppDatabase.get(ctx).reportDao().upsert(imported)
+                    }.isSuccess
+                    call.respondText(
+                        if (ok) """{"ok":true,"date":"$date","raw":${imported.rawTranscript.length}}"""
+                        else """{"ok":false,"error":"db_error"}""",
+                        ContentType.Application.Json)
                 }
 
                 post("/api/v1/segments/clean") {
