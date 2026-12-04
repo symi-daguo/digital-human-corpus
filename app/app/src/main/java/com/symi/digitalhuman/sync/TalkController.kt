@@ -168,7 +168,7 @@ object TalkController {
      *     传 null 后 llama.cpp 渲染结果与训练**逐字一致**（已用 /apply-template 核对）。
      *  4B 保持原样：它就是按 enable_thinking=false 训的。
      */
-    private suspend fun sendLocalLlm(ctx: Context, file: File): Outcome {
+    private suspend fun sendLocalLlm(ctx: Context, file: File, extraWakeWords: String = ""): Outcome {
         val t0 = System.currentTimeMillis()
         val pcm = runCatching { readWavPcm(file) }.getOrNull()
             ?: return Outcome.Failed("读音频失败")
@@ -176,6 +176,20 @@ object TalkController {
             com.symi.digitalhuman.local.LocalPipeline.withAsr(ctx) { it.transcribe(pcm, 16000) }
         }.getOrElse { return Outcome.Failed("ASR 失败：${it.message}") }
         if (text.isBlank()) return Outcome.Skipped("", "没听清")
+        // 唤醒词硬门（本机模式）：ASR 转写文本里必须有内置词或用户追加词才触发 Agent。
+        // native KWS 只认「大锅」且仅作提示，自定义词靠这里做文本匹配。
+        val hits = mutableListOf<String>()
+        if (text.contains(com.symi.digitalhuman.data.WakeWords.DEFAULT)) {
+            hits.add(com.symi.digitalhuman.data.WakeWords.DEFAULT)
+        }
+        extraWakeWords.split(',', '，', '\n', ';', '；')
+            .map { it.trim() }.filter { it.isNotEmpty() && text.contains(it) }
+            .forEach { hits.add(it) }
+        if (hits.isEmpty()) {
+            android.util.Log.i(TAG, "本机唤醒词未命中，跳过 Agent（asr=${text.take(40)}）")
+            return Outcome.Skipped(text, "no_alias")
+        }
+        android.util.Log.i(TAG, "本机唤醒词命中 ${hits.joinToString("/")}，触发 Agent")
         val mini = com.symi.digitalhuman.local.LlmBridge.isMiniCpm()
         val raw: String
         if (mini) {
@@ -453,13 +467,13 @@ Tool usage guidelines:
         // 按 Agent 目标分流（2026-12-02）。
         // 默认 MAC_HERMES 走原路径，新增两条：本机 4B、拉起 DSH App。
         when (s.agentTarget) {
-            com.symi.digitalhuman.data.AgentTarget.LOCAL_LLM -> return@withContext sendLocalLlm(ctx, file)
+            com.symi.digitalhuman.data.AgentTarget.LOCAL_LLM -> return@withContext sendLocalLlm(ctx, file, s.wakeWords)
             com.symi.digitalhuman.data.AgentTarget.DSH_APP -> return@withContext launchDsh(ctx)
             else -> { /* MAC_HERMES：落到下面的原逻辑 */ }
         }
         val c = MacClient(s)
         // 四种失败分开报：403（空间 ID）和连不上在用户眼里一样，处理方式却相反。
-        val turnId = when (val start = c.talkStart(conversationSessionId(s))) {
+        val turnId = when (val start = c.talkStart(conversationSessionId(s), s.wakeWords)) {
             is MacClient.StartResult.Ok -> start.turnId
             MacClient.StartResult.TenantRejected -> return@withContext Outcome.Failed(
                 "空间 ID「${s.tenantId.trim()}」在 Mac 上不存在。" +

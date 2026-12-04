@@ -122,6 +122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             mode = s.mode,
             agentTarget = s.agentTarget,
             cleanBatchSize = s.cleanBatchSize,
+            wakeWords = s.wakeWords,
         )
         // 处理时间 / 准实时开关变更后重排调度
         WorkScheduler.scheduleAll(

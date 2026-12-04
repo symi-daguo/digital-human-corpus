@@ -99,6 +99,11 @@ object TalkMode {
  * 于是本地误触发就能把不含唤醒词的轮次送进智能体并**真的回话**——实测 163 条
  * 回复里有 49 条（30%）文本里没有唤醒词。现已改成文本优先 + 硬门。
  */
+/** 唤醒词：内置词不可删，追加词存 AppSettings.wakeWords。 */
+object WakeWords {
+    const val DEFAULT = "大锅"
+}
+
 object TalkScope {
     const val ALL = "all"
     const val KEYWORD = "keyword"
@@ -169,6 +174,8 @@ data class AppSettings(
     val talkMode: String = TalkMode.MANUAL,
     /** Agent 目标：mac_hermes / local_llm / dsh_app（2026-12-02） */
     val agentTarget: String = AgentTarget.MAC_HERMES,
+    /** 用户追加的唤醒词（逗号/换行分隔）。内置 DEFAULT_WAKE_WORD 永远生效、不可删。 */
+    val wakeWords: String = "",
     /**
      * 对话录音时长（秒）。**0 = 自适应**（默认），正数 = 固定秒数。
      *
@@ -320,6 +327,7 @@ class SettingsStore(private val ctx: Context) {
         val tenantId = stringPreferencesKey("tenant_id")
         val talkMode = stringPreferencesKey("talk_mode")
         val agentTarget = stringPreferencesKey("agent_target")
+        val wakeWords = stringPreferencesKey("wake_words")
         val talkRecordSec = intPreferencesKey("talk_record_sec")
         val talkKwsFilter = booleanPreferencesKey("talk_kws_filter")
         val talkScope = stringPreferencesKey("talk_scope")
@@ -365,6 +373,7 @@ class SettingsStore(private val ctx: Context) {
             tenantId = p[K.tenantId] ?: "",
             talkMode = p[K.talkMode] ?: TalkMode.MANUAL,
             agentTarget = p[K.agentTarget] ?: AgentTarget.MAC_HERMES,
+            wakeWords = p[K.wakeWords] ?: "",
             talkRecordSec = p[K.talkRecordSec] ?: 0,
             talkKwsFilter = p[K.talkKwsFilter] ?: true,
             talkScope = p[K.talkScope] ?: TalkScope.KEYWORD,
@@ -445,6 +454,7 @@ class SettingsStore(private val ctx: Context) {
         retentionDays: Int? = null, maxStorageMb: Int? = null, cleanBatchSize: Int? = null,
         lastSummaryAt: Long? = null,
         agentTarget: String? = null,
+        wakeWords: String? = null,
         probeIntervalSec: Int? = null, triggerMode: String? = null,
         pinnedCertSha256: String? = null,
         realtimeUpload: Boolean? = null, realtimeIntervalMin: Int? = null,
@@ -493,6 +503,7 @@ class SettingsStore(private val ctx: Context) {
             tenantId?.let { p[K.tenantId] = it }
             talkMode?.let { p[K.talkMode] = it }
             agentTarget?.let { p[K.agentTarget] = it }
+            wakeWords?.let { p[K.wakeWords] = it }
             talkRecordSec?.let { p[K.talkRecordSec] = it }
             talkKwsFilter?.let { p[K.talkKwsFilter] = it }
             talkScope?.let { p[K.talkScope] = it }

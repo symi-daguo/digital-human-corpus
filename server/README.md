@@ -846,6 +846,10 @@ adb -s $D shell dumpsys audio | grep "state:started"
 `config.TALK_ALIAS_GROUPS` 与 Hermes 侧 `ALIAS_GROUPS` **逐条对齐**，共 9 组、
 104 个同音变体。只有命中才调 Hermes，日常段落不受影响。
 
+自定义唤醒词：手机设置页「追加唤醒词」里填的词，随 `talk/start` 的
+`wake_word_aliases` 数组上报，由 `config.has_talk_alias(text, extra)` 一并判定；
+内置「大锅」始终生效、不可删。本机模式（LOCAL）不走服务端，由手机 ASR 后文本匹配。
+
 为什么需要同音变体：2026-09-10 实测 SenseVoice 把「大锅，演示区灯全开」转成
 **「大过演示区灯全开」**——只写规范名会让这次唤醒直接丢失（用户喊了管家不理人）。
 增量轮用的 SenseVoice 后端不支持热词，只能靠变体表兜住。

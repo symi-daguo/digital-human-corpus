@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -828,11 +829,19 @@ class MacClient(private val s: AppSettings) {
      * 开一轮对话。`sessionId` 必须是**会话内稳定**的字符串——
      * 服务端按它维护多轮上下文（见 TalkController.conversationSessionId）。
      */
-    fun talkStart(sessionId: String): StartResult = try {
+    fun talkStart(sessionId: String, wakeWords: String = ""): StartResult = try {
         val body = buildJsonObject {
             put("tenant", JsonPrimitive(s.tenantId.trim().ifBlank { "default" }))
             put("device_id", JsonPrimitive(deviceId()))
             put("session_id", JsonPrimitive(sessionId))
+            // 自定义唤醒词随轮次上报，服务端 config.has_talk_alias 用它们做文本硬门。
+            // 内置「大锅」服务端已认，不必传。
+            val extras = buildJsonArray {
+                wakeWords.split(',', '，', '\n', ';', '；')
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+                    .forEach { add(JsonPrimitive(it)) }
+            }
+            if (extras.isNotEmpty()) put("wake_word_aliases", extras)
             // 设备身份（2026-09-15）：服务端据此定位设备档案，决定这一轮用哪个
             // 管家角色、允不允许调用本机 Hermes。**在 /start 时定下来**并挂在这一轮
             // 上，中途改设置不会让同一轮对话换人格。

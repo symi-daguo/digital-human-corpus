@@ -2138,6 +2138,25 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                     "本机判断会误触发（相似音、远处说话），不作回话依据",
                 checked = draft.talkKwsFilter,
             ) { onChange(draft.copy(talkKwsFilter = it)) }
+
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "唤醒词（内置「大锅」不可删除）",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+            )
+            Text(
+                "默认唤醒词：大锅（始终生效）。下面可追加其他唤醒词，" +
+                    "逗号或换行分隔；ASR 转写文字里出现任一词即触发本机 Agent。",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextFaint,
+            )
+            Spacer(Modifier.height(6.dp))
+            Field(
+                "追加唤醒词",
+                draft.wakeWords,
+                placeholder = "例如：小智,管家,你好小助手",
+            ) { onChange(draft.copy(wakeWords = it)) }
         }
 
         // ---------- 语音播报测试（2026-09-15） ----------
