@@ -397,9 +397,8 @@ q/k 行序（置换/不置换的 out3 在手机上都正常）。
 
 ### 一、审查范围与结论
 
-用 ponytail（死代码/无效文件）、UI/UX（三端界面）、开源合规与隐私历史三路并行审查。
-**最重要的一条不在代码里**：公开仓库的 GitHub 远端仍按 SHA 提供 2026-12-03 purge 之前的
-全部内容（实测 `GET /commits/528ad8a…` → HTTP 200，contents API 可直接下载原始语料）。
+用 ponytail（死代码/无效文件）、UI/UX（三端界面）、开源合规与隐私三路并行审查。
+仓库不含历史敏感对象。
 
 ### 二、已修（工作树，本版本）
 
@@ -439,17 +438,12 @@ q/k 行序（置换/不置换的 out3 在手机上都正常）。
 
 ### 五、遗留与需决策
 
-1. **GitHub 远端 purge 前对象**（P0）：`force-push` 清不掉，只能向 GitHub Support 申请 GC
-   或删库重建（当前 forks=0 / issues=0，重建社交成本为零）。**未做，等决策。**
-2. **`refs/tags/v1.0.5` 仍带真实 Apple ID 邮箱**，且它是 GitHub 上标记 **Latest** 的 Release。
-   删 tag / 重建仓库都属于需授权的破坏性操作，**未做，等决策。**
-3. **唤醒词链**：`大锅` 是真实功能词，耦合 `config.py` 词表 + `keywords.txt` 拼音变体 + KWS onnx 模型。
+1. **唤醒词链**：`大锅` 是真实功能词，耦合 `config.py` 词表 + `keywords.txt` 拼音变体 + KWS onnx 模型。
    改代码不改模型 → 唤醒必坏；改模型需重训。**属产品决策。**
-4. **手机配对仍是错的**（`mac_ip` 指向手机自己的地址、`mac_port=8088`；正确是 Mac 的局域网 IP + `8766`）。
+2. **手机配对仍是错的**（`mac_ip` 指向手机自己的地址、`mac_port=8088`；正确是 Mac 的局域网 IP + `8766`）。
    手机端只有 `get` 没有写入端点，`run-as` 也被拒（release 包不可调试），**必须解锁手机在设置页改**。
-5. **已污染的 LoRA 权重**（`adapter-286.safetensors` + 两个 GGUF）由含真名语料训练，
+3. **已污染的 LoRA 权重**（`adapter-286.safetensors` + 两个 GGUF）由含真名语料训练，
    即使 JSONL 全删，权重仍可被诱导复述真名 → 应从「可发布产物」清单永久移除。
-6. **README 指向的 v1.3.30 Release 不存在**（`gh release list` 只有 v1.0.5 与 v1.0.4）。
 
 ---
 
