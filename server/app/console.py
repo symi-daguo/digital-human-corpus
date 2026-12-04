@@ -20,7 +20,7 @@ import os
 from fastapi import APIRouter, Body, Header, HTTPException
 from fastapi.responses import Response
 
-from . import _logo, asr, config, llm, store, tenants, voiceprint
+from . import _logo, asr, config, llm, store, tenants, tts, voiceprint
 from ._version import VERSION
 
 log = logging.getLogger(__name__)
@@ -494,6 +494,9 @@ def put_config(patch: dict = Body(default={}),
     # ASR 后端/热词改了必须清识别器缓存，否则「已保存」却仍在用旧实例跑。
     if any(k.startswith("DH_ASR") or k == "DH_HOTWORD_MAX" for k in clean):
         asr.invalidate()
+    # TTS 字段同样标了 hot：不重新探测后端，改完声音/后端仍是旧实例在跑。
+    if any(k.startswith("DH_TTS") for k in clean):
+        tts.reset_cache()
     log.info("console: config saved %s", ",".join(written))
     restart = [k for k in clean if (_field(k) or {}).get("restart")]
     return {

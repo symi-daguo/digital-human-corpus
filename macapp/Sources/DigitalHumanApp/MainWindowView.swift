@@ -307,10 +307,10 @@ private struct SidebarStatusFooter: View {
 
     private var statusColor: Color {
         switch service.status {
-        case .stopped:  .secondary
-        case .starting: .orange
-        case .running:  .green
-        case .failed:   .red
+        case .stopped:  Theme.textTertiary
+        case .starting: Theme.amber
+        case .running:  Theme.green
+        case .failed:   Theme.red
         }
     }
 }

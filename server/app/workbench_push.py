@@ -239,18 +239,6 @@ def hermes_understand(text: str, tenant: str = "", ref: str = "") -> dict:
     }
 
 
-def push_via_hermes(text: str, title: str = "", doc_type: str = "meeting",
-                    tenant: str = "", ref: str = "") -> dict:
-    """经 Hermes 中转后投递工作台，返回 `{hermes, workbench}`。
-
-    Hermes 不可达 → 抛 `WorkbenchError`（503），**不投递**。
-    Hermes 通了但工作台拒了 → 抛 `WorkbenchError`（502），同样不静默。
-    """
-    hermes = hermes_understand(text, tenant=tenant, ref=ref)
-    resp = push_transcript(text, title=title, doc_type=doc_type, tenant=tenant)
-    return {"hermes": hermes, "workbench": resp}
-
-
 def summarize(resp: dict) -> dict:
     """把工作台的响应压成一段摘要。
 

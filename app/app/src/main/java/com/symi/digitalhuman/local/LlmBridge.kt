@@ -47,7 +47,7 @@ object LlmBridge {
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
+                val text = resp.body.string().orEmpty()
                 if (resp.isSuccessful) text
                 else """{"error":{"message":"llama-server $resp.code","detail":${quote(text)}}}"""
             }
@@ -83,7 +83,7 @@ object LlmBridge {
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
+                val text = resp.body.string().orEmpty()
                 if (!resp.isSuccessful) {
                     Log.w(TAG, "/completion 返回 ${resp.code}: ${text.take(120)}")
                     return ""
@@ -109,7 +109,7 @@ object LlmBridge {
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) ""
             else Regex("\"model_path\"\\s*:\\s*\"([^\"]*)\"")
-                .find(resp.body?.string().orEmpty())?.groupValues?.get(1).orEmpty()
+                .find(resp.body.string().orEmpty())?.groupValues?.get(1).orEmpty()
         }
     } catch (e: Exception) {
         ""

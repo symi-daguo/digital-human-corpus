@@ -103,9 +103,9 @@ android {
         // 属于独立变更，不与本次工具链升级混做。
         targetSdk = 36
         // versionCode 每次发新包必须 +1（同签名可覆盖安装、不丢数据）。
-        // 新仓库从 0.0.1 起算，历史版本记录见 docs/verification.md。
-        versionCode = 1
-        versionName = "0.0.1"
+        // 0.0.2：三路审查（ponytail / UI-UX / 技术栈）修复 + 依赖升级。
+        versionCode = 2
+        versionName = "0.0.2"
         // 出厂默认服务端地址：取自不入库的 dh.properties（见文件顶部说明），
         // 缺文件时为空串 —— 仓库里不出现任何内网/公网地址字面量。
         buildConfigField("String", "DEFAULT_MAC_HOST", "\"$defaultMacHost\"")

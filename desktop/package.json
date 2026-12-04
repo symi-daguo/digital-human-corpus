@@ -1,7 +1,10 @@
 {
   "name": "digital-human-desktop",
-  "version": "1.0.7",
+  "version": "0.0.2",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "description": "数字人服务跨平台控制台：UI 由服务端 /console 渲染，这里只有打包壳",
   "scripts": {
     "tauri": "tauri",

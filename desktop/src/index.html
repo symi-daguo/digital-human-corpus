@@ -24,11 +24,12 @@
   .retry:hover { border-color: Highlight; color: Highlight; }
   .url { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
          font-size: 12px; user-select: all; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>
 </head>
 <body>
-  <div class="spin" id="s"></div>
-  <div class="hint" id="msg">正在启动本地服务…</div>
+  <div class="spin" id="s" aria-hidden="true"></div>
+  <div class="hint" id="msg" role="status" aria-live="polite">正在启动本地服务…</div>
   <button class="retry" id="btn" style="display:none">重试</button>
   <div class="hint" id="done" style="display:none">
     工作台已在默认浏览器中打开。<br>
@@ -49,48 +50,60 @@ async function start(){
   const done = document.getElementById('done');
   btn.style.display = 'none';
   done.style.display = 'none';
+  msg.style.display = '';   // 重试时恢复（回退成功那次把它藏了）
   spin.style.display = '';
 
-  // 壳内工作台地址由 Rust 侧给出：端口只在 lib.rs 定义一份，避免两边各写一个数
-  const consoleUrl = await invoke('desktop_url');
-  document.getElementById('fallback-url').textContent = consoleUrl;
-
-  const up = await invoke('server_status');
-  if (!up) {
-    msg.textContent = '正在启动本地服务…';
-    try { await invoke('start_server'); }
-    catch (e) { msg.textContent = '启动失败：' + e; btn.style.display = ''; throw e; }
+  // 任何 IPC 异常都走同一条失败路径：停转圈、给文案、露重试按钮。
+  // 缺了这层兜底，invoke 抛错时 start() 直接中断，界面永远停在转圈。
+  function fail(text){
+    msg.textContent = text;
+    spin.style.display = 'none';
+    btn.style.display = '';
+    btn.focus();
   }
+  try {
+    // 壳内工作台地址由 Rust 侧给出：端口只在 lib.rs 定义一份，避免两边各写一个数
+    const consoleUrl = await invoke('desktop_url');
+    document.getElementById('fallback-url').textContent = consoleUrl;
 
-  // 轮询的是**回环入口**是否可用，而不是主服务端口。服务端是在 lifespan
-  // 初始化全部完成之后才开这个端口的（server/app/main.py 里
-  // desktop_bridge.start() 的位置），所以它一通，工作台就是真的能用，
-  // 不会出现「页面打开了但接口连续 500」的中间态。
-  for (let i = 0; i < 90; i++) {
-    if (await invoke('desktop_ready')) {
-      msg.textContent = '正在打开工作台…';
-      // 就在本窗口内导航到工作台 —— 进的是**明文回环**地址，没有证书问题。
-      //
-      // 千万不要改成 https://127.0.0.1:8766/console：主服务只提供自签 HTTPS，
-      // 而 macOS WKWebView 与 Windows WebView2 对不受信证书的处理都是
-      // 「导航失败」——窗口会白屏，用户又没有浏览器那种「继续访问」可点。
-      // 服务端因此额外开了这个只绑 127.0.0.1 的明文入口
-      //（server/app/desktop_bridge.py），本窗口加载的就是它。
-      location.replace(consoleUrl);
-      return;
+    const up = await invoke('server_status');
+    if (!up) {
+      msg.textContent = '正在启动本地服务…';
+      await invoke('start_server');
     }
-    if (i === 4) msg.textContent = '首次启动需加载语音模型，约十几秒…';
-    await new Promise(r => setTimeout(r, 1000));
-  }
 
-  // 90 秒还没等到回环入口：多半是壳外的服务已经在跑（那种启动方式不会开回环入口）。
-  // 退回系统浏览器 —— 它能给出「高级 → 继续访问」，用户仍然用得上工作台。
-  msg.textContent = '工作台未就绪，正在用系统浏览器打开…';
-  try { await invoke('open_console'); }
-  catch (e) { msg.textContent = '无法打开工作台，请查看日志'; btn.style.display = ''; return; }
-  msg.textContent = '工作台已在系统浏览器中打开';
-  spin.style.display = 'none';
-  done.style.display = '';
+    // 轮询的是**回环入口**是否可用，而不是主服务端口。服务端是在 lifespan
+    // 初始化全部完成之后才开这个端口的（server/app/main.py 里
+    // desktop_bridge.start() 的位置），所以它一通，工作台就是真的能用，
+    // 不会出现「页面打开了但接口连续 500」的中间态。
+    for (let i = 0; i < 90; i++) {
+      if (await invoke('desktop_ready')) {
+        msg.textContent = '正在打开工作台…';
+        // 就在本窗口内导航到工作台 —— 进的是**明文回环**地址，没有证书问题。
+        //
+        // 千万不要改成 https://127.0.0.1:8766/console：主服务只提供自签 HTTPS，
+        // 而 macOS WKWebView 与 Windows WebView2 对不受信证书的处理都是
+        // 「导航失败」——窗口会白屏，用户又没有浏览器那种「继续访问」可点。
+        // 服务端因此额外开了这个只绑 127.0.0.1 的明文入口
+        //（server/app/desktop_bridge.py），本窗口加载的就是它。
+        location.replace(consoleUrl);
+        return;
+      }
+      if (i === 4) msg.textContent = '首次启动需加载语音模型，约十几秒…';
+      await new Promise(r => setTimeout(r, 1000));
+    }
+
+    // 90 秒还没等到回环入口：多半是壳外的服务已经在跑（那种启动方式不会开回环入口）。
+    // 退回系统浏览器 —— 它能给出「高级 → 继续访问」，用户仍然用得上工作台。
+    msg.textContent = '工作台未就绪，正在用系统浏览器打开…';
+    await invoke('open_console');
+    // 回退成功：只留 done 的文案，避免与 msg 的「正在…」同时显示出自相矛盾的两句。
+    msg.style.display = 'none';
+    spin.style.display = 'none';
+    done.style.display = '';
+  } catch (e) {
+    fail('无法启动工作台，请查看日志：' + e);
+  }
 }
 
 document.getElementById('btn').onclick = start;

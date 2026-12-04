@@ -34,6 +34,3 @@ mlx-lm>=0.31.3,<1.0; sys_platform == "darwin" and platform_machine == "arm64"
 # Ming-3.0-tts 本地推理（2026-10-22）。0.6.1 起内置 bailingmm，无需装 git 主分支；
 # 只有 Apple Silicon 装得上，其它平台自动落到 say，不影响主流程。
 mlx-audio>=0.6.1,<1.0; sys_platform == "darwin" and platform_machine == "arm64"
-# Ming-3.0-tts 本地推理（2026-10-22）。0.6.1 起内置 bailingmm，无需装 git 主分支；
-# 只有 Apple Silicon 装得上，其它平台自动落到 say，不影响主流程。
-mlx-audio>=0.6.1,<1.0; sys_platform == "darwin" and platform_machine == "arm64"

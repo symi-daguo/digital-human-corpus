@@ -1,6 +1,5 @@
 package com.symi.digitalhuman.ui.pages
 
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background

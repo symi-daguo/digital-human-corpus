@@ -44,8 +44,6 @@ private val cnDay = SimpleDateFormat("yyyy年M月d日 EEEE", Locale.CHINA)
 fun formatCnDate(date: String): String =
     runCatching { cnDay.format(isoDay.parse(date) ?: Date()) }.getOrDefault(date)
 
-fun todayIso(): String = isoDay.format(Date())
-
 fun parseIsoMillis(date: String): Long? = runCatching { isoDay.parse(date)?.time }.getOrNull()
 
 /**

@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import json
 import random
-import re
 from pathlib import Path
 
 SYSTEM = ("你是智能家居管家。用户说话时，需要控制设备就调用 control_device 工具，"

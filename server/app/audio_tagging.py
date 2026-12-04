@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import logging
-import struct
 import wave
 from pathlib import Path
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import config, llm, pipeline, store, tenants  # noqa: E402
+from app import llm, pipeline, store, tenants  # noqa: E402
 
 
 def rebuild(date: str, tenant: str = tenants.DEFAULT_TENANT) -> None:

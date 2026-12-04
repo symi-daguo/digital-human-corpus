@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -890,7 +890,8 @@ private fun Waveform(accent: Color, active: Boolean, modifier: Modifier = Modifi
             delay(60)
         }
     }
-    Canvas(modifier.fillMaxWidth().height(56.dp)) {
+    // 实时波形是装饰性动画，逐帧播报只会噪音化；状态文字在旁边的文本里已有。
+    Canvas(modifier.fillMaxWidth().height(56.dp).clearAndSetSemantics {}) {
         val bw = size.width / BAR_COUNT
         // 静默中线
         drawLine(

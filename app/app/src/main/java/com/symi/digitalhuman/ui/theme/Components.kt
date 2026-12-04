@@ -3,7 +3,6 @@ package com.symi.digitalhuman.ui.theme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -193,21 +190,6 @@ fun StatRow(
     }
 }
 
-/** 状态点+文字（紧凑） */
-@Composable
-fun StatusLine(
-    dot: Color,
-    label: String,
-    modifier: Modifier = Modifier,
-    labelColor: Color = Glass.TextDim,
-) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
-    }
-}
-
 /** 胶囊：圆点 + 文案；tone 控制语义色（不是"装饰色"），不滥用强调色。 */
 enum class PillTone { Neutral, Positive, Negative, Info, Pending }
 
@@ -300,55 +282,4 @@ fun GhostButton(
     ) {
         Text(text, style = MaterialTheme.typography.titleSmall)
     }
-}
-
-/** 圆形按钮：48dp（M3 最小触摸目标） */
-@Composable
-fun CircleIconButton(
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    accent: Color = Glass.Teal,
-    contentDescription: String? = null,
-    enabled: Boolean = true,
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(accent.copy(alpha = if (enabled) 0.12f else 0.04f))
-            .border(1.dp, accent.copy(alpha = if (enabled) 0.4f else 0.1f), CircleShape),
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) accent else Glass.TextFaint,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-/** 可选中的列表行（圆角行 + 左侧 accent 条） */
-@Composable
-fun ListRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    selected: Boolean = false,
-    accent: Color = Glass.Teal,
-    content: @Composable () -> Unit,
-) {
-    val bg = if (selected) accent.copy(alpha = 0.10f) else Glass.Surface0
-    val border = if (selected) accent.copy(alpha = 0.45f) else Glass.Stroke.copy(alpha = 0.5f)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
 }

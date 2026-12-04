@@ -38,8 +38,12 @@ struct ConsoleWebView: NSViewRepresentable {
         // 工作台是「一页应用」，返回手势只会退到上一个 hash，没有意义还容易误触。
         view.allowsBackForwardNavigationGestures = false
         // 加载过程中 WebKit 默认铺白底，深色窗口里会先闪一下白再变黑。
-        view.underPageBackgroundColor = NSColor(red: 0x0e / 255.0, green: 0x10 / 255.0,
-                                                blue: 0x14 / 255.0, alpha: 1)
+        // 用动态色跟随系统亮暗，避免浅色主题下先闪一块深底（DESIGN.md §1）。
+        view.underPageBackgroundColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(red: 0x0e / 255.0, green: 0x10 / 255.0, blue: 0x14 / 255.0, alpha: 1)
+                : NSColor.white
+        }
         context.coordinator.loadedID = reloadID
         view.load(URLRequest(url: url))
         return view

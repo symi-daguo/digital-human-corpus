@@ -172,20 +172,6 @@ async def _wait_idle(date: str, tenant: str = tenants.DEFAULT_TENANT) -> None:
                     date, waited)
 
 
-def sweep_once() -> int:
-    """同步封装：仅供测试/手工调用（真实运行走 sweep_async）。"""
-    fired = 0
-    for t in tenants.all_tenants():
-        for d in _pending_dates(t.id):
-            if config.is_valid_date(d) and pipeline.trigger(
-                    d, with_llm=True, final_pass=False, tenant=t.id):
-                fired += 1
-        for d in _final_dates(t.id):
-            if pipeline.trigger(d, with_llm=True, final_pass=True, tenant=t.id):
-                fired += 1
-    return fired
-
-
 async def run_forever() -> None:
     """后台常驻：启动补跑一次 → 之后每 SWEEP_MIN 分钟扫一次。"""
     await asyncio.sleep(_STARTUP_DELAY_SEC)

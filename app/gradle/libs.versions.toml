@@ -1,16 +1,13 @@
 # Version Catalog — 全部依赖版本的唯一来源。
-# 所有版本号经官方元数据（Google Maven / Maven Central）核对为 2026-10-20 的最新稳定版
-# （排除 alpha/beta/rc；AGP 9.5.0 仍仅 alpha，故停留在最新稳定 9.4.1）。
+# 版本号以官方元数据（Google Maven / Maven Central / KSP releases）为准。
+# 2026-12-04 核对：AGP 9.5.3（Google Maven 已发）；KSP 2.3.15（Maven Central 最新稳定，
+# GitHub 上的 2.4.0 tag 尚未发布到 Maven，不能用）。
+# SDK / jvmTarget 不在此表：app/app/build.gradle.kts 内按设备兼容性直接取值，
+# 此处曾有一组无人引用的副本且 minSdk 值不符，已删除以免误导。
 [versions]
-agp = "9.4.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
-ksp = "2.3.12"
-
-minSdk = "29"
-compileSdk = "37"
-targetSdk = "36"
-# 升级到 37 会引入 Android 17 行为变更；当前 Play 强制要求为 36，故刻意滞后。
-jvmTarget = "17"
+ksp = "2.3.15"
 
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
@@ -29,8 +26,8 @@ androidxJunit = "1.3.0"
 coroutinesTest = "1.11.0"
 
 [libraries]
-# 供 root build.gradle.kts 的 buildscript 使用：AGP 9 内置 Kotlin 默认带 KGP 2.2.10 / KSP 2.2.10-2.0.2，
-# 显式声明才能升到 2.4.10 / 2.3.11。
+# 供 root build.gradle.kts 的 buildscript 使用：AGP 9 内置 Kotlin 版本较旧，
+# 显式声明才能锁到 Kotlin 2.4.21 / KSP 2.3.15。
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 ksp-gradle-plugin = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 

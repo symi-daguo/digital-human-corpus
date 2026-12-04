@@ -6,11 +6,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -100,18 +98,6 @@ private val AppTypography = Typography(
     labelMedium   = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,  letterSpacing = 0.5.sp),
     labelSmall    = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,  letterSpacing = 0.5.sp),
 )
-
-/** 8dp 网格间距（CompositionLocal 注入，避免到处写 .dp 字面量） */
-data class Spacing(
-    val xs: Dp = 4.dp,   val sm: Dp = 8.dp,   val md: Dp = 12.dp,
-    val lg: Dp = 16.dp,  val xl: Dp = 20.dp,  val xxl: Dp = 24.dp,
-    val xxxl: Dp = 32.dp, val huge: Dp = 48.dp,
-)
-val LocalSpacing = staticCompositionLocalOf { Spacing() }
-
-/** 圆角阶梯（5 档） */
-data class AppRadius(val xs: Dp = 6.dp, val sm: Dp = 10.dp, val md: Dp = 14.dp, val lg: Dp = 20.dp, val xl: Dp = 28.dp)
-val LocalRadius = staticCompositionLocalOf { AppRadius() }
 
 @Composable
 fun DigitalHumanTheme(content: @Composable () -> Unit) {

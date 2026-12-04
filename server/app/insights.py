@@ -234,13 +234,3 @@ def privacy_overview(texts: list[str]) -> list[dict]:
                     cur["samples"].append(smp)
     return sorted(merged.values(), key=lambda d: -d["count"])
 
-
-def day_insights(raw: str) -> dict:
-    """一天一次的洞察总包：给 pipeline / agent_api 直接用。"""
-    texts = [ln for ln in raw.splitlines() if ln.strip()]
-    body = [re.sub(r"^\[[\d:]+\]\s*", "", ln) for ln in texts]   # 去时间戳前缀再统计
-    return {
-        "keywords": extract_keywords(body),
-        "privacy": privacy_overview(body),
-        "low_value_skipped_chars": 0,   # 由 value gate 回填，这里给缺省
-    }
