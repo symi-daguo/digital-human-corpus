@@ -135,7 +135,7 @@ async def sweep_async() -> int:
                 fired += 1
                 log.info("catchup[%s]: final pass started for %s", t.id, d)
                 await _wait_idle(d, t.id)
-    # 音频回收（1.0.3）：每天至多一次，删已 final / 超龄 / 低信息密度的 wav。
+    # 音频回收：每天至多一次，删已 final / 超龄 / 低信息密度的 wav。
     # 只删有转写文本的 wav，文本与语料 jsonl 永久保留——细节见 reclaim.py 顶部。
     for t in tenants.all_tenants():
         try:

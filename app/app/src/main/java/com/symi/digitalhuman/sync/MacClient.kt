@@ -401,7 +401,7 @@ class MacClient(private val s: AppSettings) {
         return try {
             http.newCall(Request.Builder().url(url("/api/capability")).auth().get().build())
                 .execute().use { r ->
-                    // 404 = 老版本服务端（v1.3.49 之前没有这个端点）：当它不会算
+                    // 404 = 老版本服务端（早期没有这个端点）：当它不会算
                     if (!r.isSuccessful) return null
                     val obj = runCatching {
                         Json.parseToJsonElement(r.body.string()).jsonObject
@@ -998,7 +998,7 @@ class MacClient(private val s: AppSettings) {
      * 解析失败按 null 处理，调用方走「与旧服务端一致」的保守分支。
      */
     /**
-     * 今日洞察：关键词 Top-N + 隐私分类汇总（1.0.2 新增）。
+     * 今日洞察：关键词 Top-N + 隐私分类汇总。
      *
      * 服务端 /api/agent/summary 的 keywords 与 privacy 字段：
      * - keywords：行业词/实体/高频段，智能体与 UI 优先围绕它们处理，

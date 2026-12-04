@@ -180,7 +180,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- 设置页：按天重传（1.0.4） ----------
+    // ---------- 设置页：按天重传 ----------
 
     /**
      * 有本地音频的日期（yyyy-MM-dd，倒序）。

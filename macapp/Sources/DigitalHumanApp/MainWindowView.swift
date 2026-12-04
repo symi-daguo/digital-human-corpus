@@ -1,6 +1,6 @@
 import SwiftUI
 
-// v1.5.2 删掉了 `DetailWidthKey` / `detailWidth` 环境值与 `Breakpoint` 断点枚举。
+// 已删除 `DetailWidthKey` / `detailWidth` 环境值与 `Breakpoint` 断点枚举。
 //
 // 它们服务的是「主窗口量一次宽度、下发给各页决定单栏还是双栏」。这套机制实际上
 // 从未生效：量宽用的是 `.background { Color.clear.preference(...) }`，而 background
@@ -143,9 +143,9 @@ struct MainWindowView: View {
             case .settings: SettingsView()
             }
         }
-        // 详情区**不再需要额外的顶部安全带**（v1.5.2）。
+        // 详情区**不再需要额外的顶部安全带**。
         //
-        // 1.5.1 时这里挂过 `.padding(.top, 40)`：那会儿窗口用 macOS 26 默认的
+        // 早期这里挂过 `.padding(.top, 40)`：那会儿窗口用 macOS 26 默认的
         // 浮动工具栏，工具栏下面还拖着一条同高材质带盖到 104pt，而详情区滚动内容
         // 从 52pt 起排，首张卡片正中招。把内容整体下移确实躲开了，但代价是
         // 详情区比侧栏**低了 40pt**，两眼一看就是没对齐（用户反馈「下面空了一个

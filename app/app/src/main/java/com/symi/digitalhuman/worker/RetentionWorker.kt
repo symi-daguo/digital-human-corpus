@@ -30,7 +30,7 @@ class RetentionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 
         // 1) 过期删除：**已上传（SYNCED）**且上传时间早于保留期。
         //
-        // 1.0.4 修 bug：原实现遍历 pending()（status=PENDING）再要求 uploadedAt<cutoff，
+        // 修复记录：原实现遍历 pending()（status=PENDING）再要求 uploadedAt<cutoff，
         // 但 PENDING 的 uploadedAt 恒为 null（从未上传过）→ `?: continue` 全部跳过，
         // 而 SYNCED 段根本不在 pending() 里 → 「音频保留天数」实际只对软删段生效，
         // 正常录音会一直堆到存储上限（默认 0=不限）位置都不动。

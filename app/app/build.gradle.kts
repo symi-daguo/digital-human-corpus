@@ -103,7 +103,7 @@ android {
         // 属于独立变更，不与本次工具链升级混做。
         targetSdk = 36
         // versionCode 每次发新包必须 +1（同签名可覆盖安装、不丢数据）。
-        // 0.0.2：三路审查（ponytail / UI-UX / 技术栈）修复 + 依赖升级。
+        // 三路审查（ponytail / UI-UX / 技术栈）修复 + 依赖升级。
         versionCode = 2
         versionName = "0.0.2"
         // 出厂默认服务端地址：取自不入库的 dh.properties（见文件顶部说明），

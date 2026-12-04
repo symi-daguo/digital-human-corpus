@@ -58,7 +58,7 @@ class DailyUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     private val final: Boolean get() = inputData.getBoolean(KEY_FINAL, true)
     private val strict: Boolean get() = inputData.getBoolean(KEY_STRICT, true)
 
-    /** 重传某天后要额外通知的日期（1.0.4）：让服务端去重算那一天，而不是今天。 */
+    /** 重传某天后要额外通知的日期：让服务端去重算那一天，而不是今天。 */
     private val doneDate: String? get() = inputData.getString(KEY_DONE_DATE)
 
     override suspend fun doWork(): Result {
@@ -122,7 +122,7 @@ class DailyUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         // 窗口外那 150 秒必然白等（服务端根本不会开始）——白耗电、白占内存、
         // 还把「日报不实时」的锅甩给了网络。现在窗口外直接跳过等待。
         val ack = client.notifyUploadDone(today, final = final)
-        // 重传场景（1.0.4）：本次上传的是**历史某天**的段，done 通知的日期必须是那一天，
+        // 重传场景：本次上传的是**历史某天**的段，done 通知的日期必须是那一天，
         // 否则服务端只会重算今天，历史日期的清稿/总结/关键词不会刷新。
         doneDate?.takeIf { it.isNotBlank() && it != today }?.let { d ->
             runCatching { client.notifyUploadDone(d, final = false, force = true) }
@@ -251,7 +251,7 @@ class DailyUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         const val NAME_INCREMENTAL = "incremental_upload"
 
         /**
-         * 立刻跑一次增量上传（1.0.4「按天重传」用）。
+         * 立刻跑一次增量上传（「按天重传」用）。
          *
          * 重传已经把段改回 PENDING，这里只是不等下一次周期任务、马上触发一轮；
          * 内嵌一次 /api/done 通知，服务端会据此把该日期拉进补跑队列重算。

@@ -614,7 +614,7 @@ class CaptureService : Service() {
         CaptureState.lastSegmentAt = System.currentTimeMillis()
         refreshNotification()
         scheduleUploadAfterCapture()
-        // 本机 ASR（v1.1.0）：落盘后异步转写，回填 segment.text。
+        // 本机 ASR：落盘后异步转写，回填 segment.text。
         // 必须在 IO scope 里跑——ASR 首次加载 229MB 模型要 1-2 秒，
         // 在录音循环里同步等会把 VAD 缓冲堆爆。
         scope.launch {

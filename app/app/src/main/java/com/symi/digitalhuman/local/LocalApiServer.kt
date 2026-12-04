@@ -251,7 +251,7 @@ object LocalApiServer {
                     )
                 }
 
-                // 批量清洗：把有 text 但 cleaned 空的段跑 LLM（v1.1.4）
+                // 批量清洗：把有 text 但 cleaned 空的段跑 LLM
                 // 异步执行；完成后 status 推进到 PROCESSED（本机模式不存在「待上传」）。
                 // 手动刷新原始稿（2026-12-03）
                 // 用途：① 用户发现「原始转写不更新」时立刻验证；
@@ -532,7 +532,7 @@ object LocalApiServer {
                         ContentType.Application.Json)
                 }
 
-                // 批量重处理：把 text 为空的段补跑本机 ASR（v1.1.2）
+                // 批量重处理：把 text 为空的段补跑本机 ASR
                 // 异步执行并立即返回，避免 HTTP 超时；进度用 /api/v1/reprocess/status 查。
                 post("/api/v1/segments/reprocess") {
                     val ctx = appCtx

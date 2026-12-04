@@ -63,7 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
         /**
          * v3 → v4：为 segment 补本机转写与清洗字段。
          *
-         * v1.1.0 起本机 ASR 产出 text；cleaned/modelVersion 为后续 LLM 清洗预留。
+         * 本机 ASR 产出 text；cleaned/modelVersion 为后续 LLM 清洗预留。
          * 只增不改：三列都带默认值空串，老数据无需回填即视为「尚未转写」。
          */
         /**

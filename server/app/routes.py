@@ -383,7 +383,7 @@ async def done(date: str, final: int = 0, force: int = 0,
     _require_date(date)
     # final=0 增量：ASR + LLM 干净稿/总结都跑（准实时三版一致），
     # 但不做日终重转与删音频；final=1 日终：额外全段重转 + 清理音频。
-    # force=1：强制重算（1.0.4，手机端「重新上传某天」用）——即使当天全部段
+    # force=1：强制重算（手机端「重新上传某天」用）——即使当天全部段
     # 都已转写过（segs/roleless 皆空）也继续重建干净稿/总结/关键词，
     # 并绕过处理窗口（用户显式操作，不该被窗口挡掉）。
     started = pipeline.trigger(

@@ -2332,7 +2332,7 @@ private fun StorageCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSett
             color = Glass.TextDim,
         )
         Spacer(Modifier.height(14.dp))
-        // ---- 1.0.4 按天重传 ----
+        // ---- 按天重传 ----
         Text(
             if (draft.mode == RunMode.LOCAL) "重新处理某天" else "重新上传某天",
             style = MaterialTheme.typography.labelSmall,
@@ -2425,7 +2425,7 @@ private fun Field(
 }
 
 /**
- * 今日洞察卡（1.0.2）：关键词 Top-N chips + 隐私分类高亮。
+ * 今日洞察卡：关键词 Top-N chips + 隐私分类高亮。
  *
  * 数据来自 Mac 端 /api/agent/summary 的 insights 层（服务端零 LLM 成本产出）。
  * 设计取舍：

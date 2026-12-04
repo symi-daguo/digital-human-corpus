@@ -65,7 +65,7 @@ interface SegmentDao {
     @Query("SELECT * FROM segment ORDER BY startOffsetMs DESC LIMIT :limit OFFSET :offset")
     suspend fun recentPage(limit: Int, offset: Int): List<Segment>
 
-    /** 本机 ASR 转写完成后回填原文（v1.1.0）。只改 text，不动上传状态。 */
+    /** 本机 ASR 转写完成后回填原文。只改 text，不动上传状态。 */
     @Query("UPDATE segment SET text = :text WHERE id = :id")
     suspend fun updateText(id: Long, text: String)
 
@@ -76,7 +76,7 @@ interface SegmentDao {
     @Query("UPDATE segment SET text = :text, speakerLabel = :speaker WHERE id = :id")
     suspend fun updateTextAndSpeaker(id: Long, text: String, speaker: String)
 
-    /** LLM 清洗完成后回填书面稿 + 模型版本，并把状态推进到 PROCESSED（v1.1.4）。 */
+    /** LLM 清洗完成后回填书面稿 + 模型版本，并把状态推进到 PROCESSED。 */
     @Query("UPDATE segment SET cleaned = :cleaned, modelVersion = :mv, status = 'PROCESSED' WHERE id = :id")
     suspend fun updateCleaned(id: Long, cleaned: String, mv: String)
 
@@ -130,7 +130,7 @@ interface SegmentDao {
     /**
      * 本机模式下「还没处理完」的段：缺 text（没转写）或缺 cleaned（没清洗）。
      *
-     * **必须带时间下界**：历史库里有 2.5 万条 v1.1.0 之前的老段（那时还没有本机 ASR），
+     * **必须带时间下界**：历史库里有一批早期老段（那时还没有本机 ASR），
      * 它们 text 恒为空。不加 [since] 会让首页显示「25756 待处理」，把真正要处理的
      * 几十条彻底淹没。
      */
@@ -145,7 +145,7 @@ interface SegmentDao {
      * 2026-12-03 修：谓词必须与 [unprocessed] **逐字一致**。
      * 原来这里少了 `asrAttempts < 3 AND cleanAttempts < 3` → 计数把「已经重试到
      * 放弃」的段也算进去，而工作集不选它们 → 「待处理 N」永久大于实际能处理的量，
-     * 用户看「待处理不动」但没人能修（v1.3.41/v1.3.42 修的是 FAILED 那一维，
+     * 用户看「待处理不动」但没人能修（早期修复只覆盖了 FAILED 那一维，
      * 这一维还漏着）。计数与工作集用同一谓词，才不会出现「永远清不掉」。
      */
     @Query("SELECT COUNT(*) FROM segment WHERE (text = '' OR cleaned = '') AND startOffsetMs > :since AND asrAttempts < 3 AND cleanAttempts < 3 AND status != 'FAILED'")
@@ -216,7 +216,7 @@ interface SegmentDao {
     @Query("UPDATE segment SET status = 'DELETED' WHERE id IN (:ids)")
     suspend fun markDeleted(ids: List<Long>)
 
-    // ---- 1.0.4：按天重传 + 保留期清理 ----
+    // ---- 按天重传 + 保留期清理 ----
 
     /** 某天（本地日界 [from, to)）的全部段，排除已删。重传入口用。 */
     @Query(
@@ -237,7 +237,7 @@ interface SegmentDao {
     /**
      * 已上传（SYNCED）且上传时间早于 cutoff 的段 —— 保留期清理用。
      *
-     * 1.0.4 修：原 RetentionWorker 遍历 pending() 再要求 uploadedAt<cutoff，
+     * 修复记录：原 RetentionWorker 遍历 pending() 再要求 uploadedAt<cutoff，
      * 而 PENDING 的 uploadedAt 恒为 null → 按天数清理从来没生效过，手机录音无限堆积。
      * PENDING（还没传的）绝不能删——那是唯一副本。
      */

@@ -47,7 +47,7 @@ data class Segment(
      */
     val isSpeech: Boolean? = null,
 
-    /** 本机 ASR 转写原文（v1.1.0 起本地生成；空串=尚未转写）。 */
+    /** 本机 ASR 转写原文（本地生成；空串=尚未转写）。 */
     val text: String = "",
     /** LLM 清洗后的书面稿（v1.1.x 接入；空串=尚未清洗）。 */
     val cleaned: String = "",
@@ -133,7 +133,7 @@ object SummaryCards {
  * 日终聚合表（#8，2026-12-01 加说明）。
  *
  * **只给日报/历史统计用，不是实时看板**——它只有 RetentionWorker 会刷。
- * 「今日统计」板块已改成直接从 segment 表实时聚合（v1.3.5），不要再读这张表做实时展示。
+ * 「今日统计」板块已改成直接从 segment 表实时聚合，不要再读这张表做实时展示。
  */
 data class StatHour(
     val date: String,               // yyyy-MM-dd
