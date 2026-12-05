@@ -101,3 +101,6 @@ tools/training/*.log
 tools/training/*.safetensors
 tools/training/*.gguf
 
+
+# 服务端运行时日志（本地跑服务时生成，不入库）
+server/logs/

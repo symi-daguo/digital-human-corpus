@@ -2032,3 +2032,61 @@ HTTP `/models` 探测，对 mlx/llama 通用。
 两者协议完全不同：MiniCPM5 训练的是 XML 工具调用，V5 训练的是 JSON 动作。
 把 1239 直接切成 V5 会让本机 Agent 的工具调用失效。`LlmBridge.isMiniCpm()` 按模型名分流，
 V5 需单独分支，属后续功能开发，当前保持 1239 不变。
+
+### 完整验证结果（2026-12-05，两端实测）
+
+**Mac 端（服务端托管，零数据库写入）**
+
+`DH_LLM_BACKEND=llama` + V5 模型路径 → 服务端 `_spawn_backend()` 自动拉起（5 秒就绪），
+`llm.reachable()` 返回 True，`_model_id()` 正确匹配 GGUF 路径。10 条真实语料经
+`pipeline.clean_transcript()` 清洗：
+
+| 指标 | V5（服务端 pipeline） |
+| --- | --- |
+| 术语保留 | 100% |
+| 标签完整 | 100% |
+| 语气词删除 | **95.2%** |
+| 10 条耗时 | 25s |
+
+对比 Qwen3.5-4B 同口径语气词 83.8%。两条未满分的样本（67%/86%）是服务端分块边界所致，
+非模型缺陷。
+
+**手机端（Redmi 25053RT47C，联发科，CPU 路径）**
+
+`lora/scripts/start_granite_v5_phone.sh` 起 1241 端口，HA 动作三条（正是 V4b 做错的三条）：
+
+| 指令 | V5 输出 | V4b 当时的错 |
+| --- | --- | --- |
+| 厨房窗帘拉开 | `cover / open_cover` | `cover / turn_on` |
+| 主卧新风开到50% | `fan / set_percentage {percentage:50}` | `fan / turn_on` |
+| 玄关门锁锁上 | `lock / lock` | `lock / turn_on` |
+
+速度 19.6~20.1 tok/s。
+
+**数据安全**：验证全程只读语料、只调推理接口，未写任何数据库。
+验证前后 `tenants/default/digitalhuman.db` SHA-256 均为
+`68c10140ce54aeb446becb434245d961dd9bc47128b3180da8a91542c57e7135`（完全一致）；
+验证前已备份 `data/backups/v5verify_20261205-161013.db`（38MB）。
+
+### 怎么用起来
+
+```bash
+# Mac：切服务端到 V5（改 env.local 四项后重启服务端）
+DH_LLM_BACKEND=llama
+DH_LLM_SERVED_ID=$DH_LLM_MODEL_DIR/smarthome-granite-v5-Q4_0.gguf
+DH_LLM_BASE_URL=http://127.0.0.1:1235/v1
+DH_LLM_MODEL=smarthome-granite-v5
+# 或直接用脚本前台起，配合 DH_LLM_SERVED_ID 置空（当外部后端）
+bash lora/scripts/start_granite_v5_mac.sh 1235
+
+# 手机：起 V5 到 1241（与 1239 的 MiniCPM5 并存）
+bash lora/scripts/start_granite_v5_phone.sh   # adb push 后在手机上执行
+```
+
+**注意**：手机 App 的唤醒对话链路仍走 1239 的 MiniCPM5-1B（XML 工具协议），
+不要把它换成 V5——两者协议不同（V5 是 JSON action）。V5 在手机上用于
+HA 动作 JSON / 清洗验证，属并行能力。
+
+### 回退
+
+把 `DH_LLM_BACKEND` 改回 `mlx`（或删掉该行）并重启服务端即可，老配置零改动仍是 Qwen3.5。
