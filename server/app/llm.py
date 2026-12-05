@@ -1120,12 +1120,16 @@ def _backend_port() -> int:
 
 
 def _backend_running() -> bool:
+    """探测「目标端口」上的后端是否就绪——按进程名 pgrep 会被同机其它
+    llama-server（手机 adb、手动起的评测实例）误命中，导致本端口没服务却
+    以为在跑、管线直接报连不上。端口探测对 mlx/llama 通用且更准。
+    """
+    import urllib.request
+    base = config.llm_base_url().rstrip("/")
     try:
-        r = subprocess.run(["pgrep", "-f", "mlx_lm.server"],
-                           capture_output=True, timeout=10)
-        return r.returncode == 0
+        with urllib.request.urlopen(base + "/models", timeout=3) as r:
+            return r.status == 200
     except Exception:
-        log.exception("pgrep mlx failed")
         return False
 
 
@@ -1145,7 +1149,13 @@ def _spawn_backend() -> bool:
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         lf = open(log_path, "ab")
-        if script.is_file() and bundled_py.is_file():
+        if config.LLM_BACKEND == "llama":
+            # llama.cpp GGUF（如 Granite V5）：--reasoning off 必须加（Granite 模板自带 <think>）
+            cmd = ["/opt/homebrew/bin/llama-server", "-m", model,
+                   "--host", "127.0.0.1", "--port", str(port),
+                   "-c", "8192", "-t", "8", "--parallel", "1",
+                   "--no-warmup", "--reasoning", "off"]
+        elif script.is_file() and bundled_py.is_file():
             cmd = [str(script), model, str(port)]
         else:
             cmd = [sys.executable, "-m", "mlx_lm.server",
@@ -1159,10 +1169,11 @@ def _spawn_backend() -> bool:
 
 
 def _stop_backend() -> None:
+    pat = "llama-server" if config.LLM_BACKEND == "llama" else "mlx_lm.server"
     try:
-        subprocess.run(["pkill", "-f", "mlx_lm.server"], capture_output=True, timeout=10)
+        subprocess.run(["pkill", "-f", pat], capture_output=True, timeout=10)
     except Exception:
-        log.exception("pkill mlx failed")
+        log.exception("pkill backend failed")
 
 
 def reconcile_backend() -> None:

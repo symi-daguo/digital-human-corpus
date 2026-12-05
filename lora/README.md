@@ -1998,3 +1998,37 @@ V4b 有 4 条真错（`turn_on` 泛化：窗帘/新风/门锁/扫地机）。
 - 手机 App 的 `LlmBridge.isMiniCpm()` 按模型名分流 prompt；V5 名含 granite，走 chat 分支。
   直接把 1239 从 MiniCPM5-1B 切成 V5 前，必须验证本机工具调用链路（当前 V5 跑在 1241，与 1239 并存）。
 - 老模型保留不删；V5 未接入默认链路前，生产行为不变。
+
+### 后端切换（服务端，客户可自选）
+
+服务端 `llm.py` 的本地后端托管已支持两种类型，靠 `DH_LLM_BACKEND` 区分，**默认 mlx 不变**：
+
+| 变量 | 默认（Qwen3.5 路径） | Granite V5 路径 |
+| --- | --- | --- |
+| `DH_LLM_BACKEND` | `mlx` | `llama` |
+| `DH_LLM_BASE_URL` | `http://127.0.0.1:1235/v1` | 同端口或另设，如 `1235` |
+| `DH_LLM_SERVED_ID` | `<模型目录>/Qwen3.5-4B-4bit` | `<模型目录>/smarthome-granite-v5-Q4_0.gguf` |
+| `DH_LLM_MODEL` | `qwen3.5-4b` | `smarthome-granite-v5` |
+
+切换只需改 `env.local` 这四项并重启服务端；后端进程由服务端按类型自动拉起/保活
+（`_spawn_backend` 对 llama 追加 `--reasoning off`）。老配置零改动仍走 Qwen3.5。
+
+实测：`DH_LLM_BACKEND=llama` + V5 模型路径，服务端自动拉起 1299 端口，
+`pipeline.clean_transcript()` 清洗真实语料 3.9s，KNX 术语纠正正确。
+
+**修过的坑**：`_backend_running()` 原按进程名 `pgrep` 探测，同机存在多个 llama-server
+（手机 adb、评测实例）时会误判"已在运行"导致目标端口实际没服务。已改为按目标端口
+HTTP `/models` 探测，对 mlx/llama 通用。
+
+### 手机端模型分工（不是简单替换）
+
+手机上有两套模型、各司其职，**不要互相替换**：
+
+| 端口 | 模型 | 用途 | 协议 |
+| --- | --- | --- | --- |
+| 1239 | MiniCPM5-1B 自训 | 本机唤醒后工具调用、清洗、日报 | `<function>` XML（训练时逐字一致） |
+| 1241 | Granite V5（可选） | HA 动作 JSON、清洗验证 | `{"action":...}` JSON |
+
+两者协议完全不同：MiniCPM5 训练的是 XML 工具调用，V5 训练的是 JSON 动作。
+把 1239 直接切成 V5 会让本机 Agent 的工具调用失效。`LlmBridge.isMiniCpm()` 按模型名分流，
+V5 需单独分支，属后续功能开发，当前保持 1239 不变。

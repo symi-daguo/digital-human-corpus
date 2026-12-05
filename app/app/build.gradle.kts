@@ -107,7 +107,7 @@ android {
         // 手机上已装 versionCode=115（旧仓 1.3.50），新包必须更大才能覆盖安装；
         // 从新仓 0.0.x 重新从 2 起算会导致降级——Room 无降级迁移时 App 起不来。
         versionCode = 117
-        versionName = "0.0.4"
+        versionName = "0.0.5"
         // 出厂默认服务端地址：取自不入库的 dh.properties（见文件顶部说明），
         // 缺文件时为空串 —— 仓库里不出现任何内网/公网地址字面量。
         buildConfigField("String", "DEFAULT_MAC_HOST", "\"$defaultMacHost\"")

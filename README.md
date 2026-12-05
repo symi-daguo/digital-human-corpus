@@ -116,6 +116,20 @@ Windows / Linux 的桌面壳是"服务端 + 界面"的可视化外壳，功能�
 - **手机**：Android 9+（API 28），建议 2GB 内存以上
 - **磁盘**：约 12GB（模型 9GB + 数据）
 
+### 已验证环境（2026-12-05）
+
+以下组合经过实测，**其他机型/系统未逐一验证，不保证可用**（尤其 KWS 唤醒词模型与 NPU 路径）：
+
+| 端 | 已验证配置 | 验证内容 |
+| --- | --- | --- |
+| Mac | macOS 15 / Apple Silicon（M1 Max 32GB） | 本机 ASR、MLX LLM 清洗、日报、TTS（Ming-3.0）、服务端 API |
+| Mac（GGUF 后端） | 同上 + `DH_LLM_BACKEND=llama` + llama.cpp | Granite V5 托管拉起、清洗实测 3.9s |
+| 手机 | Redmi 25053RT47C / Android 17（API 36）/ 联发科平台 / 12GB | 采集、本机 KWS 唤醒、MiniCPM5-1B 工具调用、日报、adb 同步 |
+| 手机（GGUF 验证） | 同上 + Granite V5 Q4_0 跑在 1241 | HA 动作输出正确，20.1 tok/s（**CPU 路径**；骁龙 Hexagon NPU 库不适用于联发科） |
+
+> 骁龙机型可额外享受 `pack_v5/06-tools` 的 Hexagon NPU 加速；联发科机型请走通用 llama.cpp CPU 路径。
+> 未在表中列出的机型，请先按 `docs/deployment.md` 跑验证脚本再投入生产。
+
 ### 第一步：装 Mac 端
 
 ```bash

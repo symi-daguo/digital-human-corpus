@@ -529,6 +529,9 @@ _AGG_WINDOWS_MIN: tuple[int, ...] | None = None   # 惰性解析缓存；_apply_
 # LM Studio: http://127.0.0.1:1234/v1   Ollama: http://127.0.0.1:11434/v1
 LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1234/v1")
 LLM_MODEL = os.environ.get("DH_LLM_MODEL", "qwen3.5-4b")
+# 本地后端类型：mlx（默认，Qwen3.5 等 mlx-lm 目录模型）| llama（llama.cpp GGUF，如 Granite V5）
+# 只影响「服务端自己拉起/保活」的进程类型；外部 OpenAI 后端（云端）不受影响。
+LLM_BACKEND = os.environ.get("DH_LLM_BACKEND", "mlx").strip().lower()
 # mlx-lm server：请求体 model 字段需为模型目录路径，与 LLM_MODEL 通常不同。
 # 默认置空（= 同 LLM_MODEL）：绝不把本机绝对路径写进默认值，避免换机器静默失配。
 LLM_SERVED_ID = os.environ.get("DH_LLM_SERVED_ID", "")
@@ -1012,6 +1015,9 @@ CONFIG_SCHEMA: list[dict] = [
         {"name": "DH_LLM_MODEL", "label": "模型名", "type": "text", "hot": True,
          "default": "qwen3.5-4b",
          "help": "云端填厂商的模型 id，不确定就点「拉取模型列表」。"},
+        {"name": "DH_LLM_BACKEND", "label": "本地后端类型", "type": "select", "hot": False,
+         "default": "mlx", "options": ["mlx", "llama"],
+         "help": "mlx=Qwen3.5 等 mlx-lm 目录模型；llama=Granite V5 等 GGUF（需重启）。"},
         {"name": "DH_LLM_API_KEY", "label": "API Key", "type": "secret", "hot": True,
          "help": "只保存在本机 env.local，不会回传给除所选厂商之外的任何地方。"},
         {"name": "DH_LLM_SERVED_ID", "label": "本地模型路径（served id）", "type": "text",
@@ -1285,7 +1291,7 @@ def _apply_env() -> None:
     由 schema 的 restart 标记告诉 UI 去提示用户。
     """
     global TOKEN, HOST, PORT
-    global LLM_BASE_URL, LLM_MODEL, LLM_SERVED_ID, LLM_PROVIDER, LLM_PROTOCOL
+    global LLM_BASE_URL, LLM_MODEL, LLM_BACKEND, LLM_SERVED_ID, LLM_PROVIDER, LLM_PROTOCOL
     global LLM_API_KEY, LLM_TIMEOUT, LLM_PROXY
     global ASR_BACKEND_INCREMENTAL, ASR_BACKEND_FINAL, ASR_FINAL_REWRITE
     global HOTWORD_MAX, TIMESTAMP_GAP_MIN, SELF_LABEL, SELF_ALIASES
@@ -1306,6 +1312,7 @@ def _apply_env() -> None:
 
     LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1234/v1")
     LLM_MODEL = os.environ.get("DH_LLM_MODEL", "qwen3.5-4b")
+    LLM_BACKEND = os.environ.get("DH_LLM_BACKEND", "mlx").strip().lower()
     LLM_SERVED_ID = os.environ.get("DH_LLM_SERVED_ID", "")
     LLM_PROVIDER = os.environ.get("DH_LLM_PROVIDER", "").strip().lower()
     LLM_PROTOCOL = os.environ.get("DH_LLM_PROTOCOL", "openai").strip().lower()
