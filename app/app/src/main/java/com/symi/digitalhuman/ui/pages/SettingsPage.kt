@@ -88,6 +88,7 @@ import com.symi.digitalhuman.data.TriggerMode
 import com.symi.digitalhuman.sync.MacClient
 import com.symi.digitalhuman.ui.AppViewModel
 import com.symi.digitalhuman.ui.root.AdaptiveCards
+import com.symi.digitalhuman.ui.theme.CollapsibleHint
 import com.symi.digitalhuman.ui.theme.DateField
 import com.symi.digitalhuman.ui.theme.GhostButton
 import com.symi.digitalhuman.ui.theme.Glass
@@ -553,13 +554,11 @@ private fun TriggerCard(draft: AppSettings, onChange: (AppSettings) -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
+                CollapsibleHint(
                     "点上面的按钮扫描附近蓝牙设备并直接点选，也可手工填 MAC。白名单语义：只有这台设备" +
                         "连上手机才触发录音，其它蓝牙（耳机、手环等）一律忽略。设备需先在系统蓝牙设置里" +
                         "配对——未配对的设备连不上，不会触发。更省事的做法是让 Mac 连上手机热点：" +
                         "同一网络后自动走局域网探测触发，无需填蓝牙。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Glass.TextDim,
                 )
                 Spacer(Modifier.height(10.dp))
                 Field("探测间隔（秒）", draft.probeIntervalSec.toString(), number = true) {
@@ -717,7 +716,7 @@ private fun VoiceprintCard(vm: AppViewModel) {
     GlassCard {
         SectionTitle("声纹角色", accent = Glass.Teal)
         Spacer(Modifier.height(6.dp))
-        Text(
+        CollapsibleHint(
             // 必须先讲清「要录多久、录什么」：用户点进这一栏如果没有这句，
             // 只会看到「添加角色」四个字，不知道要准备 30 秒的朗读
             // （2026-09-16 用户反馈补上）。文本本身由添加角色弹窗给出
@@ -726,8 +725,6 @@ private fun VoiceprintCard(vm: AppViewModel) {
                 + "照着念完即可（内容固定是为了让声纹稳定，各读各的会让锚点偏掉）。"
                 + "注册后 Mac 才能在多人对话中区分出每个人。本人语料只进数字人训练集；"
                 + "同事注册后日报直接显示姓名，不再出现甲乙丙丁。",
-            style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
         )
 
         if (speakers.isNotEmpty()) {
@@ -1685,11 +1682,9 @@ private fun KeepAliveCard() {
 
     GlassCard {
         SectionTitle("后台保活（重要）", accent = Glass.Amber)
-        Text(
+        CollapsibleHint(
             "本机是长期驻留设备，App 必须在后台一直活着。下面三项是 Android / 小米的"
                 + "省电闸门，任何一项没开都可能出现「好几天没有数据」。",
-            style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
         )
 
         Spacer(Modifier.height(12.dp))
@@ -1929,17 +1924,11 @@ private fun DailyFlowCard(draft: AppSettings, onChange: (AppSettings) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
+            // 2026-12-05 去重：原来这里按 uploadOnMetered 分支写了两套说法，
+            // 与下面「移动网络下也上传」开关的 description 几乎逐字重复。
+            // 开关本身就是这件事的唯一入口，说明只保留开关没有的信息。
             Text(
-                // 注意：字符串拼接的 `+` 必须写在**上一行末尾**。放在行首虽然
-                // 在参数列表里合法，但这里是 if/else 的**代码块**——Kotlin 会把
-                // 行首 `+` 当成新语句的一元加号，报 unaryPlus on String。
-                if (draft.uploadOnMetered) {
-                    "WiFi 与移动数据都上传，走出家门也能同步语料。" +
-                            "此轮只补转写，去口气与总结仍在每日处理时间生成。"
-                } else {
-                    "仅 WiFi 下上传，走蜂窝不传（避免偷跑流量）。" +
-                            "离家期间语料会压在手机里（不会丢），回到 WiFi 自动补传。"
-                },
+                "此轮只补转写，去口气与总结仍在每日处理时间生成。",
                 style = MaterialTheme.typography.bodySmall,
                 color = Glass.TextDim,
             )
@@ -1975,10 +1964,8 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
     val ttsMsg by vm.ttsTest.collectAsStateWithLifecycle()
     GlassCard {
         SectionTitle("实时对话（管家）", accent = Glass.Indigo)
-        Text(
+        CollapsibleHint(
             "说「大锅…」唤醒管家，服务端转写后由管家回答，并合成语音在手机上播报。",
-            style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
         )
 
         Spacer(Modifier.height(12.dp))
@@ -2002,7 +1989,7 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
+        CollapsibleHint(
             when (draft.agentTarget) {
                 com.symi.digitalhuman.data.AgentTarget.MAC_HERMES ->
                     "Mac 管家：走局域网连 Mac 上的 Hermes，需要 Mac 在线。"
@@ -2012,7 +1999,6 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                     "DSH：拉起 DeepSeek Harness Go。手机端没有对外 Agent API，" +
                         "只能把 App 带到前台，后续对话在 DSH 内完成。"
             },
-            color = Glass.TextDim,
         )
 
         Spacer(Modifier.height(14.dp))
@@ -2036,7 +2022,7 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
         }
 
         Spacer(Modifier.height(8.dp))
-        Text(
+        CollapsibleHint(
             when (draft.talkMode) {
                 com.symi.digitalhuman.data.TalkMode.OFF ->
                     "已关闭：不调用管家，只做日常语音日记。"
@@ -2059,8 +2045,6 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                         "文字里没有「大锅」的一律不回话，只留一条记录。" +
                         "播报期间会自动挂起拾音，避免外放声被录回去形成回声自激。"
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
         )
 
         if (draft.talkMode != com.symi.digitalhuman.data.TalkMode.OFF) {
@@ -2081,15 +2065,13 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(
+            CollapsibleHint(
                 if (draft.talkRecordSec == 0)
                     "自适应：说到停为止（静音约 0.85 秒判定说完，15 秒硬上限）。" +
                         "「大锅，开灯」约 1 秒就结束，不必干等。"
                 else
                     "固定 ${draft.talkRecordSec} 秒：说短指令时剩下的都是纯静音，" +
                         "整体延迟更高。排查断句故障时才需要固定时长。",
-                style = MaterialTheme.typography.bodySmall,
-                color = Glass.TextDim,
             )
         }
 
@@ -2117,7 +2099,7 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(
+            CollapsibleHint(
                 if (draft.talkScope == com.symi.digitalhuman.data.TalkScope.KEYWORD)
                     "仅唤醒词：没说「大锅」的语音不送给管家，别人聊天、打电话都不会被打断。" +
                         "足够安静，代价是没带唤醒词的整句可能被漏掉。"
@@ -2125,8 +2107,6 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
                     "全部语音：每段都送给管家留档，语料不丢、方便事后回看；" +
                         "但文字里没有「大锅」的同样不会回话。" +
                         "两种范围的差别只是「要不要送出去」。",
-                style = MaterialTheme.typography.bodySmall,
-                color = Glass.TextDim,
             )
 
             Spacer(Modifier.height(6.dp))
@@ -2170,11 +2150,9 @@ private fun TalkCard(vm: AppViewModel, draft: AppSettings, onChange: (AppSetting
         Spacer(Modifier.height(12.dp))
         Text("语音播报测试", style = MaterialTheme.typography.bodyMedium, color = Glass.Text)
         Spacer(Modifier.height(4.dp))
-        Text(
+        CollapsibleHint(
             "让服务端把今天的数据合成一段语音，从这台设备的扬声器播报出来。"
                 + "点一次即可验证：网络与 Token 通、服务端 TTS 可用、本机扬声器正常。",
-            style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
         )
         Spacer(Modifier.height(10.dp))
         // 测试播报走的是**服务端** TTS（MacClient.fetchTtsPreview），本机模式没有服务端

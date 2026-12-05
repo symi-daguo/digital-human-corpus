@@ -24,6 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -281,5 +289,52 @@ fun GhostButton(
         modifier = modifier.height(height),
     ) {
         Text(text, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/**
+ * 可折叠说明（2026-12-05）。
+ *
+ * 设置页的说明文字总量很大（每张卡 2~6 行），摊开看像一堵墙，真正常用的
+ * 开关反而被埋掉。默认折叠成一行「说明」，点开才展开；再点收起。
+ *
+ * 状态用 `remember`（不持久化、不跨页面）：离开设置页再回来自动回到折叠态，
+ * 与用户「看完就折叠」的期望一致——不需要额外记「上次展开的是哪张卡」。
+ */
+@Composable
+fun CollapsibleHint(
+    text: String,
+    modifier: Modifier = Modifier,
+    label: String = "说明",
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 4.dp, horizontal = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text(
+                if (expanded) "收起$label" else label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Glass.TextFaint,
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = Glass.TextFaint,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+            )
+        }
     }
 }

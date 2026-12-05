@@ -495,3 +495,59 @@ llama.cpp 默认 `min_p=0.05` 会滤掉模型打破复读循环所需的低概�
 
 A/B 五条判据（同批 200 段 / 同 seed / A 先到 200/200 / A 对上术语保留 0.983 与崩坏≈0% /
 期间无 CleanBatch 污染）写在 `docs/ARCHITECTURE.md` §4.2。
+
+---
+
+## 设置页 UI 一致性 & 说明折叠（2026-12-05，v0.0.6）
+
+### 底色差异：查实为「主视觉卡」设计，不是 bug
+
+像素实测（1280×2772 截图取色）：
+
+| 区域 | 设置页 | 状态页 |
+| --- | --- | --- |
+| 页背景 | `#0C0F19` | `#0C0F19`（一致） |
+| 第一张卡 | `#171D31`（Surface1） | `#20273E`（Surface2） |
+
+状态页首卡是 `GlassCard(elevated = true)` —— 每页一张「主视觉卡」故意提亮；
+设置页是配置列表，全部 Surface1。底色本身一致，观感差异来自这个设计。
+**结论：不改主卡层级，避免破坏状态页的信息层级。**
+
+### 说明文字过长 → 折叠
+
+新增共用组件 `CollapsibleHint`（`ui/theme/Components.kt`）：默认只显示一行「说明 ▾」，
+点开展开正文，再点收起。状态用 `remember` 不持久化 —— 离开设置页再回来自动回到折叠态，
+符合「看完就折叠」的预期。
+
+已替换的长说明（7 处）：
+
+| 位置 | 原长度 |
+| --- | --- |
+| 后台保活 | 70 字 |
+| TalkCard · 应答目标 | 150 字 |
+| TalkCard · 实时对话模式 | 195 字 |
+| TalkCard · 录音时长 | 122 字 |
+| TalkCard · 传送范围 | 124 字 |
+| 声纹角色 | 131 字 |
+| 蓝牙 MAC | 145 字 |
+
+### 去重
+
+「准实时上传」卡里原有一段按 `uploadOnMetered` 分支的说明，与下方
+「移动网络下也上传」开关的 description 几乎逐字重复。已删掉分支说明，
+只保留开关没有的信息（「此轮只补转写，去口气与总结仍在每日处理时间生成」）。
+
+### 顺手修掉的阻断性 bug：DSH 误判未安装
+
+状态页显示「未安装 DeepSeek Harness Go」，但该 App 实际已安装且进程在跑。
+根因：`AndroidManifest.xml` **没有 `<queries>` 声明**，Android 11+ 包可见性限制下
+`getLaunchIntentForPackage("io.github.ccch1mneyyy.dsh_app")` 恒返回 null。
+已在 manifest 增加：
+
+```xml
+<queries>
+    <package android:name="io.github.ccch1mneyyy.dsh_app" />
+</queries>
+```
+
+不修这一条，「唤醒后由谁应答 = DSH」这条路永远是「未安装」。

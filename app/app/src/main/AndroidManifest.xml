@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Android 11+ 包可见性（2026-12-05）：查询外部包必须声明，否则
+         getLaunchIntentForPackage 恒返回 null —— 表现为「DSH 明明装着却提示
+         未安装」，唤醒后拉不起 DeepSeek Harness Go。 -->
+    <queries>
+        <package android:name="io.github.ccch1mneyyy.dsh_app" />
+    </queries>
+
     <!-- 麦克风采集 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
