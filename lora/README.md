@@ -1958,3 +1958,43 @@ lora/
 ├── data/train.jsonl             159 条严选训练数据
 └── releases/v1.0.0/             LoRA 产物 + 评测明细
 ```
+
+---
+
+## Granite V5 模型验证（2026-12-05）
+
+来源：`~/Downloads/pack_v5`（4070Ti 训练，Windows 导出）。模型 `smarthome-granite-v5-Q4_0.gguf`，
+SHA-256 `628d1d57b41e70b10267bfb392e7bc40e72f085c02ea299f46f770ee774d13b7`，2.0 GB。
+副本存于 `lora/models/`（gitignore 挡住，不入库）。
+
+### 独立复核结论（不依赖包内索引自述）
+
+用包内 `07_eval_server.py` + 重建的 10 条真实语料独立跑分：
+
+| 指标 | Granite V5 | Qwen3.5-4B（当时生产） | 结论 |
+| --- | --- | --- | --- |
+| 术语保留 | 100% | 100% | 持平 |
+| 标签完整 | 100% | 100% | 持平 |
+| 语气词删除 | **100%** | 83.8% | V5 明显更优 |
+| 耗时 | 26s | 27s | 相当 |
+
+HA 动作 43 条逐条复核：V5 语义 **43/43 全对**（脚本报 97.7% 是假阴性——
+`卧室空调现在是制冷吗` 输出 `get_state` + `service:get_hvac_mode`，语义正确但脚本 parse 不认）；
+V4b 有 4 条真错（`turn_on` 泛化：窗帘/新风/门锁/扫地机）。
+
+### 两端实测
+
+- **Mac**：`llama-server -m ... --reasoning off`，服务端 `pipeline.clean_transcript()` 直接指向该端点，
+  真实语料清洗 4.1s，KNX 术语纠正正确、时间戳保留。服务端 LLM 适配层是 OpenAI 兼容，无需改代码。
+- **手机**（Redmi 25053RT47C，联发科平台）：用现有 `llama/llama-server` + `LD_LIBRARY_PATH`，
+  1241 端口启动 V5，HA 动作输出 `{"action":"call_service","domain":"cover","service":"open_cover",...}`，
+  **20.1 tok/s、约 2.8s**。注意：pack_v5 的 `06-tools/` 是骁龙 Hexagon NPU 专用库，联发科上走 CPU，
+  用手机现有 llama.cpp 即可。
+
+### 关键约束
+
+- V5 必须带**完整 system prompt**（含动作列表 + target 约定），简化 prompt 会退化成 `open_window` 这类非协议输出。
+- `--reasoning off` 必加（Granite 模板自带 `<think>`）。
+- 手机 App 的 `LlmBridge.isMiniCpm()` 按模型名分流 prompt；V5 名含 granite，走 chat 分支。
+  直接把 1239 从 MiniCPM5-1B 切成 V5 前，必须验证本机工具调用链路（当前 V5 跑在 1241，与 1239 并存）。
+- 老模型保留不删；V5 未接入默认链路前，生产行为不变。
