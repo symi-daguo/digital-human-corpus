@@ -383,9 +383,17 @@ async def done(date: str, final: int = 0, force: int = 0,
     _require_date(date)
     # final=0 增量：ASR + LLM 干净稿/总结都跑（准实时三版一致），
     # 但不做日终重转与删音频；final=1 日终：额外全段重转 + 清理音频。
-    # force=1：强制重算（手机端「重新上传某天」用）——即使当天全部段
-    # 都已转写过（segs/roleless 皆空）也继续重建干净稿/总结/关键词，
-    # 并绕过处理窗口（用户显式操作，不该被窗口挡掉）。
+    # force=1：**目前只绕过处理窗口**（用户显式操作，不该被窗口挡掉）。
+    #
+    # ⚠️ 2026-12-06 更正：这段注释原先还承诺「即使当天全部段都已转写过
+    # （segs/roleless 皆空）也继续重建干净稿/总结/关键词」——**该行为未实现**。
+    # `pipeline.run_for_date` 收了 `force` 形参却从不读它，`segs`/`roleless` 双空且
+    # 日报不落后时仍会早退。
+    #
+    # 为什么没有直接补上：那个早退分支上写着实测踩过的坑——「绝不能走到下面的重建
+    # 逻辑，否则会用空内容覆盖已有日报（/api/done 被重复触发后日报被清空）」。
+    # 让 force 绕过它有把该数据丢失放回来的风险，需要单独验证后再开，不能顺手改。
+    # 在那之前，「重新上传某天」的实际效果是：绕过窗口 + 按正常判据处理。
     started = pipeline.trigger(
         date, with_llm=True, final_pass=(final == 1),
         tenant=tid, force=(force == 1),

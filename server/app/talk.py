@@ -862,6 +862,12 @@ async def _ask_hermes(text: str, aliases: list[str], tid: str, session_id: str,
                 text,
                 user_aliases=aliases, tenant=tid, session_id=session_id,
                 device=device, call_id=call_id, ha_context=ha_ctx,
+                # ⚠️ 2026-12-06 补：这里原来漏传 has_alias，导致 Hermes 永远收到
+                # False。两份 docstring（本函数与 hermes_client.invoke）都写明它是
+                # 「唤醒词命中线索」，设计意图是「两边只要有一边认为在叫它就算在叫它」。
+                # 漏传后：手机端 ASR 命中唤醒词、而 Hermes 侧变体表漏了时，
+                # Hermes 判定「没在叫我」→ 不回复，正是要避免的漏听。
+                has_alias=has_alias,
                 bot=bot, persona=persona, base_url=base_url,
             )
             if res:

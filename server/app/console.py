@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime
 
 from fastapi import APIRouter, Body, Header, HTTPException
 from fastapi.responses import Response
@@ -101,6 +102,16 @@ def state(authorization: str | None = Header(default=None),
             "ready": bool(r["ready"]),
             "speech_segments": r["speech_segments"],
         })
+    # 今日实时段数（2026-12-06）：days 只含有 report 行的日期，日终跑之前「今天」
+    # 不在里面 → 概览页会显示「0 段 · 今天还没有采集」而实际已传了几十段。
+    # 这里单独给一个不依赖 report 的实时口径。
+    _today = datetime.now().strftime("%Y-%m-%d")
+    _today_row = next((d for d in days if d["date"] == _today), None)
+    today = {
+        "date": _today,
+        "speech_segments": store.today_speech_segments(_today, tid),
+        "ready": bool(_today_row["ready"]) if _today_row else False,
+    }
     return {
         "service": {
             "ok": True,
@@ -137,6 +148,7 @@ def state(authorization: str | None = Header(default=None),
             "path": config.dialect_fix_path(),
         },
         "days": days,
+        "today": today,
         "speakers": store.list_named_speakers(tid),
         # 注册样本的口径（时长 + 要朗读的固定文本）。由服务端下发而不是在
         # 每个客户端各写一份：Mac 壳与网页工作台要展示同一段话，客户端各存

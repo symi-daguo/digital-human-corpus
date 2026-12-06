@@ -191,7 +191,7 @@ open -a "数字人服务"
    WeKnora 知识库文档。**推送前必须过 `redact.redact()`**——凭证与 PII
    绝不入知识库（出口脱敏同一标准）。
 2. **查询侧**：对话/日报智能体遇到「之前说过/历史记录」类问题时，检索
-   WeKnora（REST API 或其 MCP server，仓库内 `mcp-server/weknora_mcp_server.py`），
+   WeKnora（REST API 或其 MCP server；MCP server 需自行从上游获取，**不在本仓库**），
    检索结果注入 LLM 上下文。
 3. **检索种子**：`/summary` 已返回的 `keywords`（insights.extract_keywords）
    直接作为 KB 检索 query 的种子词，不必再对原文做理解。

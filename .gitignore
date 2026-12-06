@@ -72,6 +72,10 @@ desktop/.cache/
 #     `git add -A` 会把 target/ 的上万文件吸进来）---
 desktop/src-tauri/target/
 desktop/src-tauri/.runtime/
+# Tauri 权限 schema：每次构建按插件版本重新生成（304K，含全部插件权限描述），
+# 随依赖升级整体重写，不适合入库。2026-12-06 补：此前未忽略，`cargo check` 一跑
+# 就冒出 4 个未跟踪 JSON。
+desktop/src-tauri/gen/
 desktop/.cache/
 desktop/node_modules/
 __pycache__/

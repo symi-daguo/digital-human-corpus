@@ -338,7 +338,7 @@ fn ensure_autostart_default(app: &tauri::AppHandle) {
 /// 而不是自己再建一个同名的。这一点很关键：早先这里是
 /// `TrayIconBuilder::with_id("main")`，而托盘注册表是个 HashMap，
 /// 同名 insert 会把配置态那个挤掉——配置态那个才带图标（mac 用 icons/tray.png
-/// + iconAsTemplate，Windows 用 tauri.windows.conf.json 覆盖成 icons/tray-32.png），
+/// + iconAsTemplate，Windows 用 tauri.windows.conf.json 覆盖成 icons/32x32.png），
 /// 而自建的那个没设 `.icon()`，tray-icon 便完全不调 `with_icon()`，
 /// 画出来是个**空图标**。用户看到的就是「右下角什么都没有」，
 /// 自然也就点不到菜单去退出。
@@ -448,7 +448,6 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
-        .plugin(tauri_plugin_shell::init())
         // 开机自启动。args 会写进系统里的启动项（Windows: HKCU 的 Run 键，
         // macOS: ~/Library/LaunchAgents 的 plist），随下次启动传回来，
         // 用来区分「登录时被拉起」与「用户双击打开」。

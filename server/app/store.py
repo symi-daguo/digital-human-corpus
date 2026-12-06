@@ -587,6 +587,23 @@ def dates_with_pending(tenant: str = tenants.DEFAULT_TENANT) -> list[str]:
     return [r["date"] for r in rows]
 
 
+def today_speech_segments(date: str, tenant: str = tenants.DEFAULT_TENANT) -> int:
+    """指定日期已上传的人声段数（**不依赖 report 行**）。
+
+    ⚠️ 2026-12-06 新增：`report_dates()` 是 `FROM report LEFT JOIN uploaded_segment`，
+    只返回**已有 report 行**的日期，而 report 行由日终处理创建。于是「今天」在日终
+    跑之前根本不在结果里 —— Mac 概览页据此显示「0 段 · 今天还没有采集」，
+    哪怕当天已经传了几十段。这是**界面在陈述与事实相反**。
+    这里按日期直接数 uploaded_segment，给概览页一个实时口径。
+    """
+    rows = _query(
+        "SELECT COUNT(*) AS n FROM uploaded_segment"
+        " WHERE date = ? AND is_speech = 1 AND text != ''",
+        (date,), tenant,
+    )
+    return int(rows[0]["n"]) if rows else 0
+
+
 def count_pending_speech(tenant: str = tenants.DEFAULT_TENANT) -> int:
     """未转写的人声段数（跨天累计）——「数量触发」模式的判据。
 

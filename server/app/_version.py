@@ -2,7 +2,8 @@
 
 修改流程：
   1. 编辑 VERSION（语义版本三段 MAJOR.MINOR.PATCH）
-  2. 跑 ./tools/bump-version.sh 同步到 4 个组件的版本字段
+  2. 跑 ./tools/bump-version.sh 同步到 7 处版本字段
+     （VERSION / gradle / Info.plist / package.json / tauri.conf.json / Cargo.toml / SKILL.md）
   3. 重打 bundle（macapp）或重 build APK（Android）
 
 不要在 FastAPI、console、Agent API 等地方硬编码版本号——它们都从这里读，

@@ -16,8 +16,8 @@
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)（k2-fsa） | 端侧 ASR / VAD / 声纹 / 音频标签推理框架 | Apache-2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | 语音活动检测（`silero_vad.onnx`） | MIT |
 | FastAPI / uvicorn / pydantic / python-multipart | Mac 服务端 Web 框架 | MIT |
-| NumPy / soundfile | 音频数值处理 | BSD / Apache-2.0 |
-| [MLX](https://github.com/ml-explore/mlx) / [mlx-lm](https://github.com/ml-explore/mlx-lm)（Apple） | Apple Silicon 本地 LLM 推理 | MIT |
+| NumPy | 音频数值处理 | BSD |
+| [MLX](https://github.com/ml-explore/mlx) / [mlx-lm](https://github.com/ml-explore/mlx-lm) / [mlx-audio](https://github.com/Blaizzy/mlx-audio)（Apple） | Apple Silicon 本地 LLM 推理与 TTS | MIT |
 | [Tauri](https://github.com/tauri-apps/tauri) v2 / Rust crates | Windows / Linux 桌面壳 | Apache-2.0 / MIT |
 | cryptography | 自签 TLS 证书生成 | Apache-2.0 / BSD-3 |
 

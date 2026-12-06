@@ -17,6 +17,11 @@
 - **通过网络提供服务（SaaS）也属于分发，必须开放源码**
 - 商业使用可以，但**不能闭源**
 
+**它不能阻止什么（请如实理解，别高估）**：AGPL-3.0 拦不住别人 fork 之后改个名字拿去卖 ——
+只要他们**保持 AGPL 并公开源码**，许可证允许这样做。AGPL 能保证的是「**改了就必须开源，
+包括 SaaS 部署**」，而不是「别人不能拿它做生意」。想彻底禁止商用需要换非自由许可证
+（那样就不再是开源），本项目不做。
+
 第三方组件与模型权重的许可见 [`NOTICE.md`](NOTICE.md)。
 
 ---
@@ -230,7 +235,7 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 
 | 层 | 选型 |
 | --- | --- |
-| Android | Kotlin 2.4.21 / AGP 9.4.1 / Compose BOM 2026.09 / Room / WorkManager |
+| Android | Kotlin 2.4.21 / AGP 9.5.3 / Compose BOM 2026.09 / Room / WorkManager |
 | 服务端 | Python 3.13 / FastAPI / SQLite（WAL） |
 | ASR | sherpa-onnx + SenseVoice-Small int8（离线） |
 | VAD | Silero VAD |
@@ -238,7 +243,7 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 | LLM | Qwen3.5-4B-4bit，经 mlx-lm 本地推理 |
 | TTS | Ming-3.0-tts-0.5B（MLX）/ macOS say |
 | Mac 壳 | SwiftUI（菜单栏） |
-| 桌面壳 | Tauri 2 + Rust + Vue（复用工作台） |
+| 桌面壳 | Tauri 2 + Rust（纯打包壳，UI 由服务端 `/console` 渲染） |
 
 ---
 

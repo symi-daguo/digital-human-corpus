@@ -225,19 +225,28 @@ struct OverviewView: View {
 
     private var todayValue: String {
         guard let s = api.state else { return "—" }
+        // ⚠️ 2026-12-06 修：原来只查 s.days，而 days 只含**已有 report 行**的日期
+        // （report 由日终处理创建）→ 日终跑之前「今天」不在里面，返回 "0"，
+        // 配合下面那句「今天还没有采集」，界面是在陈述与事实相反。
+        // 改用服务端给的实时口径；老服务端没有该字段时显示「—」而不是谎报 0。
+        if let t = s.today { return "\(t.speechSegments)" }
         if let d = s.days.first(where: { $0.date == todayKey }) {
             return "\(d.speechSegments)"
         }
-        return "0"
+        return "—"
     }
 
     private var todayCaption: String {
         guard let s = api.state else { return "服务未运行" }
         let total = s.days.count
+        if let t = s.today {
+            if t.speechSegments == 0 { return "今天还没有采集 · 累计 \(total) 天" }
+            return t.ready ? "日报已生成 · 累计 \(total) 天" : "采集中 · 累计 \(total) 天"
+        }
         if let d = s.days.first(where: { $0.date == todayKey }) {
             return d.ready ? "日报已生成 · 累计 \(total) 天" : "采集中 · 累计 \(total) 天"
         }
-        return "今天还没有采集 · 累计 \(total) 天"
+        return "今日数据待同步 · 累计 \(total) 天"
     }
 
     private var lanAddress: String {

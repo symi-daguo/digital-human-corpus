@@ -489,9 +489,6 @@ SPEAKER_OTHER_LABELS = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"]
 
 # 逐字稿时间戳分桶：相邻两段开始时间差超过该分钟数时，插入一行「— HH:MM —」。
 # 用户诉求：不想逐句标时间戳（太碎），但纯文本完全看不出哪段话是几点说的。
-# 按间隔分桶是折中：连续对话（间隔小）自然归入同一个时间块，跨话题的长静默
-# 之后会出现新时间戳。设为 0 可关闭。
-TIMESTAMP_GAP_MIN = int(os.environ.get("DH_TIMESTAMP_GAP_MIN", "10"))
 
 # 总结稿节流：距离上次总结生成不足该秒数时，增量轮直接沿用旧总结（干净稿/原始稿
 # 照常刷新）。总结要通读全天内容，4B 模型一次要跑几分钟，一段一段跟着算既拖慢
@@ -527,7 +524,7 @@ _AGG_WINDOWS_MIN: tuple[int, ...] | None = None   # 惰性解析缓存；_apply_
 # LLM：OpenAI 兼容本地 API（mlx-lm / LM Studio / Ollama 均提供 /v1 端点）
 # 默认后端：python -m mlx_lm.server（Qwen3.5-4B-4bit 仅 3GB，去口气/总结足够）
 # LM Studio: http://127.0.0.1:1234/v1   Ollama: http://127.0.0.1:11434/v1
-LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1234/v1")
+LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1235/v1")
 LLM_MODEL = os.environ.get("DH_LLM_MODEL", "qwen3.5-4b")
 # 本地后端类型：mlx（默认，Qwen3.5 等 mlx-lm 目录模型）| llama（llama.cpp GGUF，如 Granite V5）
 # 只影响「服务端自己拉起/保活」的进程类型；外部 OpenAI 后端（云端）不受影响。
@@ -805,8 +802,6 @@ TTS_MING_DIR = os.environ.get(
     "DH_TTS_MING_DIR", str(MODEL_DIR / "ming-3.0-tts-0.5b-mlx")).strip()
 # 必须显式 zh：默认 en 时同一句中文不仅读错，耗时还慢 2.5 倍（实测 10.10s vs 4.03s）
 TTS_MING_LANG = os.environ.get("DH_TTS_MING_LANG", "zh").strip()
-# 空闲多少秒后卸载模型释放 1.9GB（0 = 永不卸载）。默认 10 分钟。
-TTS_MING_IDLE_UNLOAD = int(os.environ.get("DH_TTS_MING_IDLE_UNLOAD", "600"))
 
 # 唤醒词别名组：**必须与 Hermes 侧 `~/.hermes/scripts/hermes_wake_receiver.py`
 # 的 ALIAS_GROUPS 完全对齐**——两边不一致就会出现「喊了没反应」或
@@ -1077,9 +1072,6 @@ CONFIG_SCHEMA: list[dict] = [
          "default": "30", "min": 0, "max": 100},
         {"name": "DH_ASR_PROMPT", "label": "转写提示词", "type": "textarea", "hot": True,
          "help": "给兜底后端的词表偏置。行业术语会自动拼接在后面，不用手填。"},
-        {"name": "DH_TIMESTAMP_GAP_MIN", "label": "时间戳分桶（分钟）", "type": "int", "hot": True,
-         "default": "10", "min": 0, "max": 120,
-         "help": "相邻两段间隔超过这个分钟数就插一行时间标记。填 0 关闭时间戳。"},
         {"name": "DH_SUMMARY_MIN_INTERVAL", "label": "总结稿最小更新间隔（秒）", "type": "int", "hot": True,
          "default": "600", "min": 0, "max": 7200,
          "help": "距离上次总结不足该秒数时，增量轮沿用旧总结（干净稿/原始稿照常刷新）。填 0 恢复每轮都重算。日终终稿不受限。"},
@@ -1119,9 +1111,6 @@ CONFIG_SCHEMA: list[dict] = [
          "help": "Ming 是蚂蚁开源的 0.5B 语音模型（MIT），发音鲁棒性排开源第一，"
                  "数字与英文专名念得对；代价是首次加载约 4 秒、常驻约 1.9GB。"
                  "不确定就选「自动」——模型缺失会自动回落，播报不会哑。"},
-        {"name": "DH_TTS_MING_IDLE_UNLOAD", "label": "Ming 空闲卸载（秒）", "type": "int", "hot": True,
-         "default": "600", "min": 0, "max": 7200,
-         "help": "多少秒不用就卸载 Ming 模型、释放约 1.9GB 内存。填 0 表示永不卸载。"},
         {"name": "DH_TTS_VOICE", "label": "播报声音", "type": "text", "hot": True,
          "default": "Tingting",
          "help": "macOS 系统中文声音名（Tingting 婷婷 / Sandy / Shelley）。"
@@ -1294,7 +1283,7 @@ def _apply_env() -> None:
     global LLM_BASE_URL, LLM_MODEL, LLM_BACKEND, LLM_SERVED_ID, LLM_PROVIDER, LLM_PROTOCOL
     global LLM_API_KEY, LLM_TIMEOUT, LLM_PROXY
     global ASR_BACKEND_INCREMENTAL, ASR_BACKEND_FINAL, ASR_FINAL_REWRITE
-    global HOTWORD_MAX, TIMESTAMP_GAP_MIN, SELF_LABEL, SELF_ALIASES
+    global HOTWORD_MAX, SELF_LABEL, SELF_ALIASES
     global VOICEPRINT_THRESHOLD, NAMED_VOICEPRINT_THRESHOLD, AUDIO_TAGGING_SPEECH_THRESHOLD
     global WHISPER_CPP_BIN, WHISPER_MODEL
     global HERMES_BASE_URL, HERMES_TIMEOUT, HERMES_RETRY
@@ -1303,14 +1292,14 @@ def _apply_env() -> None:
     global TALK_LOOP_HITS, TALK_LOOP_WINDOW, TALK_LOOP_COOLDOWN, TALK_LOOP_SIMILARITY
     global TALK_SESSION_TURNS, TALK_OWNER_GATE
     global TTS_BACKEND, TTS_VOICE, TTS_RATE, PIPER_BIN, PIPER_MODEL
-    global TTS_MING_DIR, TTS_MING_LANG, TTS_MING_IDLE_UNLOAD
+    global TTS_MING_DIR, TTS_MING_LANG
     global TALK_ALIASES, _talk_alias_flat
 
     TOKEN = os.environ.get("DH_TOKEN", DEFAULT_TOKEN)
     HOST = os.environ.get("DH_HOST", "0.0.0.0")
     PORT = int(os.environ.get("DH_PORT", "8766"))
 
-    LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1234/v1")
+    LLM_BASE_URL = os.environ.get("DH_LLM_BASE_URL", "http://127.0.0.1:1235/v1")
     LLM_MODEL = os.environ.get("DH_LLM_MODEL", "qwen3.5-4b")
     LLM_BACKEND = os.environ.get("DH_LLM_BACKEND", "mlx").strip().lower()
     LLM_SERVED_ID = os.environ.get("DH_LLM_SERVED_ID", "")
@@ -1324,7 +1313,6 @@ def _apply_env() -> None:
     ASR_BACKEND_FINAL = os.environ.get("DH_ASR_BACKEND_FINAL", "funasr_nano")
     ASR_FINAL_REWRITE = os.environ.get("DH_ASR_FINAL_REWRITE", "1") == "1"
     HOTWORD_MAX = int(os.environ.get("DH_HOTWORD_MAX", "30"))
-    TIMESTAMP_GAP_MIN = int(os.environ.get("DH_TIMESTAMP_GAP_MIN", "10"))
     SUMMARY_MIN_INTERVAL = int(os.environ.get("DH_SUMMARY_MIN_INTERVAL", "600"))
     SWEEP_MIN = int(os.environ.get("DH_SWEEP_MIN", "10"))
     DAILY_FINAL_TIME = os.environ.get("DH_DAILY_FINAL_TIME", "17:45").strip()
@@ -1378,7 +1366,6 @@ def _apply_env() -> None:
     TTS_MING_DIR = os.environ.get(
         "DH_TTS_MING_DIR", str(_model_dir / "ming-3.0-tts-0.5b-mlx")).strip()
     TTS_MING_LANG = os.environ.get("DH_TTS_MING_LANG", "zh").strip()
-    TTS_MING_IDLE_UNLOAD = int(os.environ.get("DH_TTS_MING_IDLE_UNLOAD", "600"))
     TALK_ALIASES = [
         x.strip() for x in os.environ.get("DH_TALK_ALIASES", "").split(",") if x.strip()
     ]

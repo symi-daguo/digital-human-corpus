@@ -58,7 +58,7 @@ FastAPI 单服务：接收手机准实时增量上传的音频（段落落盘即
 | Fun-ASR-Nano int8（max1024） | 已下载 | `server/models/FunASR-nano-onnx`（日终轮；LLM 必须用 max1024 版，512 上下文 >20s 音频空输出） |
 | 声纹 ERes2Net (200k) | 已下载（39.6MB） | `server/models/speaker_ecapa.onnx` |
 | AudioTagging Zipformer | 已下载（259MB） | `server/models/audio_tagging/` |
-| mlx-lm server | 0.31.3 | OpenAI 兼容 API `http://127.0.0.1:1234/v1` |
+| mlx-lm server | 0.31.3 | OpenAI 兼容 API `http://127.0.0.1:1235/v1` |
 | Qwen3.5-4B-4bit | 已下载（3GB） | `$HOME/models/Qwen3.5-4B-4bit` |
 
 > `models/silero_vad.onnx` 已无用：Mac 端不做二次 VAD，`vad.py` 已删除。
@@ -162,7 +162,7 @@ curl -L --noproxy '*' -o models/ggml-large-v3-turbo.bin \
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
   server/.venv/bin/python -m mlx_lm.server \
   --model $HOME/models/Qwen3.5-4B-4bit \
-  --host 127.0.0.1 --port 1234
+  --host 127.0.0.1 --port 1235
 ```
 
 踩坑记录：
@@ -396,7 +396,7 @@ openssl x509 -in cert.pem -noout -fingerprint -sha256
 | `DH_AUDIO_TAGGING_MODEL` | `models/audio_tagging/model.onnx` | 非人声检测模型 |
 | `DH_AUDIO_TAGGING_LABELS` | `models/audio_tagging/class_labels_indices.csv` | AudioSet 标签表 |
 | `DH_AUDIO_TAGGING_SPEECH_THRESHOLD` | `0.25` | speech 概率阈值，**初值，需真实环境微调** |
-| `DH_TIMESTAMP_GAP_MIN` | `10` | 逐字稿时间戳分桶间隔（分钟）：相邻段间隔超过它才插入「— HH:MM —」分隔行；0 关闭 |
+
 | `DH_SUMMARY_MIN_INTERVAL` | `600` | 总结稿最小更新间隔（秒）：不足时增量轮沿用旧总结（干净稿/原始稿照常刷新），攒一批数据再重算；0 恢复每轮都算；日终 17:30 终稿不受限 |
 | `DH_SWEEP_MIN` | `10` | 补跑扫描间隔（分钟）：服务端周期检查未处理段并自动补跑，手机不发 done / Mac 关机重启后数据也能续上；0 关闭 |
 | `DH_DAILY_FINAL_TIME` | `17:30` | 日终终稿时间（本地）：到点服务端自己跑 final=1，不再依赖手机端定时器；错过（如关机）后开机补跑 |
@@ -737,13 +737,13 @@ Android 采集端本地也存了同一份文本（`Constants.ENROLL_SCRIPT`）�
 - `is_speech`：`false` = 非人声（音乐/噪声/静默），已跳过转写、不进日报与语料
 - `speaker`：说话人标签（`本人` / `甲` / `乙` …），空串 = 未判定
 - `speech_ratio`：手机端 VAD 语音占比
-- **时间戳分桶**：逐字稿按段起始时间排序后，相邻段间隔 > `DH_TIMESTAMP_GAP_MIN`（默认 10 分钟）
+
   才插入一行 `— HH:MM —`。连续聊天聚在一块，长静默（话题切换/吃饭/出门）后才出现下一个时间戳。
   只标块起点，不逐句标
 
 ## 实时对话（`/api/talk`，Hermes 对接）
 
-规格：`docs/hermes-voice-conversation-2026-09-10.md`
+规格：该文档未入库（属内部设计资料），实现以 `server/app/talk.py` 为准。
 
 把手机变成 Hermes（AI 管家）的实时语音输入源：说一句「大锅，演示区灯全开」，
 服务端转写 → 交给管家（带 HA 实时数据）→ 合成语音回传给手机播报。

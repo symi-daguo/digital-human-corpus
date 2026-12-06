@@ -962,9 +962,17 @@ object LocalApiServer {
         Log.i(TAG, "已停止")
     }
 
-    /** 极简 JSON 字符串转义（够用：只处理引号/反斜杠/换行/制表）。 */
-    private fun jsonString(s: String): String = "\"" +
-        s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", "\\t") + "\""
+    /**
+     * JSON 字符串字面量（含引号与转义）。
+     *
+     * ⚠️ 2026-12-06 修：原来手写转义，**只**处理 `\\ " \n \t`，并且把 `\r` 直接
+     * **删掉**（数据丢失）；`\b`(0x08)、`\f`(0x0c) 及其它 <0x20 控制字符原样留在
+     * 字符串里 → 产出**非法 JSON**，下游 parse 直接失败。
+     * RFC 8259 要求 <0x20 全部转义。改用同文件已 import 的 kotlinx.serialization
+     * （`buildJsonObject` / `JsonPrimitive` 本来就在用），不再自己维护转义表。
+     */
+    private fun jsonString(s: String): String =
+        kotlinx.serialization.json.JsonPrimitive(s).toString()
 
     /** 无歧义同音词强制替换（LLM 不稳的部分兜底）。 */
     /**

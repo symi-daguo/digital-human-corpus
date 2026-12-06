@@ -1,6 +1,6 @@
 [package]
 name = "digital-human-desktop"
-version = "0.0.6"
+version = "0.0.7"
 description = "数字人服务（跨平台控制台）"
 authors = ["symi"]
 edition = "2021"
@@ -21,7 +21,6 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # （2026-09-18：登录时被登录项与 LaunchAgent 同时拉起），修法与理由见
 # macapp/Sources/DigitalHumanApp/SingleInstance.swift。
 tauri-plugin-single-instance = "2"
-tauri-plugin-shell = "2"
 # 开机自启动。选插件而不是自己写注册表 / LaunchAgent：它 Windows 走
 # HKCU\...\CurrentVersion\Run（用户态，不需要管理员），macOS 走
 # ~/Library/LaunchAgents，并且顺带处理了「任务管理器 → 启动应用」那个
@@ -29,6 +28,15 @@ tauri-plugin-shell = "2"
 tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# ⚠️ 2026-12-06 删掉 tauri-plugin-shell 与它的 shell:allow-execute 权限：
+# 前端只用 window.__TAURI__.core 的 5 个 invoke 命令，从不碰 shell API
+# （open_console 走 std::process::Command）。而 capabilities 的描述写着
+# 「不开 fs/shell/http」，实际却授了 shell:allow-execute —— 自相矛盾且多开了一个
+# 没人用的命令执行面。
+#
+# serde / serde_json 在 src/*.rs 里同样零引用，但**本版保留**：它们是 tauri 的
+# 传递依赖，且这里显式开了 `features = ["derive"]`——去掉直接声明有可能让 derive
+# 特性不再被启用。要删必须先跑一次完整 cargo build 确认，不能只凭 grep 判断。
 
 # 健康检查刻意不用 reqwest：它默认拉 native-tls，Linux 打包要系统装 OpenSSL，
 # 交叉编译时最容易翻车的地方。探活只是「端口通不通」，std 的 TcpStream 足够。

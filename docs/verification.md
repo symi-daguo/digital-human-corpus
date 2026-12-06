@@ -417,7 +417,7 @@ q/k 行序（置换/不置换的 out3 在手机上都正常）。
 
 ### 三、双端装机验证（实测）
 
-**手机**（红米 25053RT47C，USB `e7b847e0`）：`versionName=1.3.49`、`versionCode=114`、
+**手机**（红米 25053RT47C，USB 直连）：`versionName=1.3.49`、`versionCode=114`、
 `lastUpdateTime=2026-12-04 09:33:49`；`capture_service` + `guard_service` 两个前台服务
 `isForeground=true`；采集循环在跑。APK 内已核对含权限闸门文案、删除确认文案与新 `TextFaint` 色值。
 
@@ -551,3 +551,87 @@ A/B 五条判据（同批 200 段 / 同 seed / A 先到 200/200 / A 对上术语
 ```
 
 不修这一条，「唤醒后由谁应答 = DSH」这条路永远是「未安装」。
+
+---
+
+## §58 v0.0.7：三路审查（ponytail / UI-UX / 文档合规）+ 修复（2026-12-06）
+
+### 一、审查方式
+
+三路并行只读审查，各自出报告后**逐条复核**再动手 —— 复核阶段推翻了 4 条结论
+（见第五节），避免按错误结论改坏东西。
+
+### 二、开源模式核对（用户明确问的）
+
+**当前是标准 AGPL-3.0**，口径正确且自洽：
+
+- `LICENSE` 是 AGPL-3.0 全文（34,523 字节）
+- `README` / `NOTICE` 口径一致：允许商用、修改后必须同样 AGPL 开源、
+  **SaaS 也算分发**、不能闭源
+- 全仓**零条**自造限制条款（`221f1cc` 已把「禁止二次封装商用」那类移除干净）
+
+**但补了一条边界说明**（README 许可证节）：AGPL 拦不住别人 fork 后改个名字拿去卖 ——
+只要他们保持 AGPL 并公开源码，许可证允许。AGPL 保证的是「改了就必须开源」，
+不是「别人不能拿它做生意」。想彻底禁商用就得换非自由许可证（那就不是开源了）。
+原先 README 没写这条，容易被理解成 AGPL 能禁止商用。
+
+### 三、已修（按风险排序）
+
+| 类别 | 内容 |
+|---|---|
+| **隐私** | `docs/verification.md` 里的手机 USB 序列号（硬件指纹，无信息价值）→ 删 |
+| **NOTICE 失实** | 删掉 `soundfile`（`tts.py` 明确说「没必要引入」，不是依赖）；补上 `mlx-audio`（直接依赖且 `tts.py` 真在用，却漏列） |
+| **文档失实 8 项** | `_version.py`「4 个组件」实为 7 处；`lora/README` 版本写死 0.0.1；README 的 AGP 9.4.1 实为 9.5.3；README 写桌面壳用 Vue 而实际无该依赖；`deployment.md` 声称「仓库内」的文件不存在；`server/README` 指向不存在的 docs；`server/README` 两处 mlx 端口 1234 与同文件 1235 矛盾 |
+| **真 bug：LLM 端口默认值** | `config.py` 两处裸默认是 `http://127.0.0.1:1234/v1`，而该文件自己的 docstring 写着「LLM 地址从 1235 掉回 1234 → 管线照常跑完，只有干净稿与总结是空的，日志里连一条 warning 都没有」。默认值触发的正是它自己警告的静默丢数据。已改 1235（与 5 处权威值一致） |
+| **真 bug：JSON 转义** | `LocalApiServer.jsonString` 手写转义只处理 `\\ " \n \t`，并把 `\r` **直接删掉**（数据丢失）；`\b`/`\f` 等 <0x20 控制字符原样留在字符串里 → **产出非法 JSON**。改用同文件已 import 的 `kotlinx.serialization.JsonPrimitive` |
+| **真 bug：has_alias 漏传** | `_ask_hermes` 的 docstring 与 `hermes_client.invoke` 的 docstring 都写明它是「唤醒词命中线索」，设计意图是「两边只要有一边认为在叫它就算在叫它」，但调用处**没传这个参数** → Hermes 永远收到 False。手机端 ASR 命中唤醒词而 Hermes 变体表漏了时，Hermes 判「没在叫我」→ 不回复。已补 |
+| **死配置滑块 2 个** | `DH_TTS_MING_IDLE_UNLOAD`（进程内常驻方案 2026-10-22 实测走不通已废弃，代码用硬编码常量）与 `DH_TIMESTAMP_GAP_MIN`（「— HH:MM —」分隔行服务端**从未实现**，零读取点）。两者都挂在设置面板上可调却无效 → 连同 README 两处说明一并删除；`_apply_env()` 实测通过 |
+| **安全：Tauri shell 权限** | `capabilities/default.json` 的描述写着「不开 fs/shell/http」，同一文件却授了 `shell:allow-execute` —— 自相矛盾，且前端零引用 shell API。已撤权限 + 删 `tauri-plugin-shell` 依赖与注册，`cargo check` 通过 |
+| **冗余资源** | `tray-32.png` 与 `32x32.png` 逐字节相同（md5 `441459b3…`）→ 改配置指向后者并删除 |
+| **CI tag 硬编码** | `desktop-build.yml` 触发条件是 `tags: ["desktop-v*"]`，但 `tag_name` 硬编码 `v1.0.0` —— 推 `desktop-v0.0.7` 会去建一个叫 v1.0.0 的 Release。改用 `${{ github.ref_name }}` |
+| **SHA256 校验缺失** | README 一直写「还原脚本会校验 SHA256」，脚本实际只做拼接+解码。11 个分片坏一片就会静默产出坏模型并 exit 0。已补校验（基准 `e2d20482…`，先写临时文件、校验通过才改名），正常与失败路径都实测过 |
+| **数据说谎** | Mac 概览页「今日人声段」在日终处理前恒为 0 且文案显示「今天还没有采集」—— 根因是 `report_dates()` 用 `FROM report LEFT JOIN uploaded_segment`，只返回**已有 report 行**的日期，而 report 由日终创建。服务端新增不依赖 report 的实时口径 `today_speech_segments()`，Mac 改用之；老服务端无该字段时显示「—」而不是谎报 0 |
+| **force 注释失实** | `routes.py` 注释承诺 force=1 会「即使全部段都已转写过也继续重建」，实际 `run_for_date` 收了 `force` 从不读它。**未实现**——那个早退分支上写着实测踩过的坑（绕过会用空内容覆盖已有日报）。本版只把注释改成如实，实现留作单独项 |
+
+### 四、验证方式（每条都有可复现证据）
+
+- 7 个改过的 Python 模块：用**打包 App 的 python** 真 import（`py_compile` 查不出 `NameError`）—— 过程中就抓到一个：给 `console.py` 加 `datetime.now()` 时忘了 import，编译过但运行必崩
+- Rust：`cargo check` 通过（37.39s）
+- Swift：`swift build -c release` 通过（16.12s）
+- Android：`assembleRelease` 通过
+- `today_speech_segments` 的 SQL：用同 schema 的内存 SQLite 验过滤条件（is_speech=1 且 text 非空、限定日期），返回数与预期一致
+- 还原脚本：正常路径（SHA 匹配）与失败路径（破坏一个分片 → 明确中文报错、退出码 1、不留产物不留临时文件）都实测
+- `config._apply_env()`（改 `global`/reload 最容易改坏的地方）实测通过
+
+### 五、复核推翻了 4 条审查结论（未采纳）
+
+| 审查结论 | 实测 |
+|---|---|
+| 「`speaker_ecapa.onnx` 39.6MB 已入库，与 11 个分片构成 90MB 双份」 | **错**。该文件不在 git 索引里（`did not match any file(s) known to git`），且被 `app/.gitignore:8` 忽略。索引里 speaker 目录只有 50.3MB（11 个分片）。审计者看到磁盘上有文件就当成已入库 |
+| 「`libs.versions.toml` 有 4 条孤儿」 | **错**。按 dash→dot 转换后逐条比对，29 个 library + 5 个 plugin alias **孤儿 0 条** |
+| 「两个 icns 重复」 | **错**。md5 相同但分属 Tauri 壳与 Swift 应用，是各自的构建输入 |
+| 「`run-app.sh` / `run-llm.sh` 是过期脚本」 | **错**。由 `macapp/Scripts/build.sh` 生成，被 `ServiceManager.swift` 与 `server/app/llm.py` 调用 |
+
+### 六、脱敏与训练数据（红线）
+
+- 12 个第三方真人称呼：tracked 文件 **0 命中**
+- 内网 IP / 本机绝对路径 / 真实邮箱 / 手机号 / 密钥：**0**
+- 入库文件里 `.jsonl` / `.safetensors` / `.gguf` / `.bin` / `.pt` / `.pth` / `.db`：**0 个**
+- 未跟踪且未忽略的文件：**0 个**（`git add -A` 不会吸进任何东西）
+- `git check-ignore` 实证：`lora/data/`（**全仓唯一含真实人名的目录**）、`lora/releases/`、
+  `tools/training/data/`、`server/env.local`、`server/data/`、`app/dh.properties`、
+  `macapp/dist/`、`app/app/build/` 全部被挡
+- 仓库图片 15 张**全是图标**，无一张界面截图 → 无可删截图
+
+### 七、遗留与待决策
+
+1. **`force=1` 强制重算未实现**（本版只把注释改如实）—— 需先验证绕过早退不会重现「日报被清空」。
+2. **`serde` / `serde_json` 零引用但保留** —— 它们是 tauri 传递依赖且显式开了
+   `features = ["derive"]`，删直接声明可能让 derive 特性不再启用，要删必须先跑完整 build。
+3. **控制台暗色 `--faint` 对比度 3.38–4.04**（需 ≥4.5）—— 全站级别硬伤，未修。
+4. **控制台 0 个 ARIA 属性** —— 屏幕阅读器用户等于不可用，未修。
+5. **Android 折叠控件 24dp（设置页 9 处）、固定 44dp 按钮群** —— 未修。
+6. **三端「语音段」口径不一致**（Android 本机口径 vs Mac 服务端口径）—— 未修。
+7. **跨端 token 漂移**：控制台自成第三套色板，缺 `--green`（Android/Mac 用 green 表示成功，控制台用 teal）。
+8. **GitHub 远端**：`origin` 本地配置曾误指向不存在的 `simi-daguo`，已修正为 `symi-daguo`；
+   远端历史已被重写为干净版本（purge 前对象返回 404、git 报 `not our ref`）。

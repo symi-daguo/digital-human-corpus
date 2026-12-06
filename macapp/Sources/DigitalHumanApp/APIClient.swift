@@ -90,10 +90,24 @@ struct ConsoleState: Decodable, Equatable {
         var id: String { date }
     }
 
+    /// 今日实时口径（与 `Day` 同形，但**不依赖 report 行**）。
+    struct TodayInfo: Decodable, Equatable {
+        let date: String
+        let ready: Bool
+        let speechSegments: Int
+    }
+
     let service: ServiceInfo
     let models: ModelInfo
     let industry: IndustryInfo
     let days: [Day]
+    /// 今日**实时**人声段数（2026-12-06 新增）。
+    ///
+    /// `days` 只含**已有 report 行**的日期，而 report 行由日终处理创建 —— 日终跑之前
+    /// 「今天」根本不在 `days` 里，概览页于是显示「0 段 · 今天还没有采集」，
+    /// 哪怕当天已经传了几十段。服务端单独给了这个不依赖 report 的实时口径。
+    /// 可选：老版本服务端没有这个字段，此时概览页退回「未知」而不是谎报 0。
+    let today: TodayInfo?
     let speakers: [Speaker]
     /// 注册样本口径。可选：老版本服务端没有这个字段，
     /// 此时角色页退回一句概述，不显示朗读正文。
