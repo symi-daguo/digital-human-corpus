@@ -169,17 +169,6 @@ object VoiceprintEngine {
         SpeakerStore.insert(context, name, emb, isOwner)
     }
 
-    /** 给新出现的说话人分配「他人N」。 */
-    fun nextOtherLabel(context: Context): String {
-        val used = SpeakerStore.allNames(context)
-            .filter { it.startsWith("他人") }
-            .mapNotNull { it.removePrefix("他人").toIntOrNull() }
-            .toSet()
-        var i = 1
-        while (i in used) i++
-        return "他人$i"
-    }
-
     /** 机主锚点数（0 = 还没录，首段自动注册）。 */
     fun ownerCount(context: Context): Int = SpeakerStore.ownerCount(context)
 

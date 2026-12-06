@@ -701,12 +701,6 @@ def list_named_speakers(tenant: str = tenants.DEFAULT_TENANT) -> list[dict[str, 
         "SELECT name, created_at, updated_at FROM named_speaker ORDER BY created_at",
         (), tenant,
     )
-
-
-def get_named_speakers_with_embeddings(tenant: str = tenants.DEFAULT_TENANT) -> list[dict[str, Any]]:
-    return _query("SELECT name, embedding FROM named_speaker", (), tenant)
-
-
 def delete_named_speaker(name: str, tenant: str = tenants.DEFAULT_TENANT) -> bool:
     """删除具名角色。返回 False 表示该角色本就不存在（供接口区分 404）。"""
     if not _query_one("SELECT name FROM named_speaker WHERE name = ?", (name,), tenant):
@@ -830,25 +824,6 @@ def merge_speaker_into_named(label: str, name: str, is_user: bool | None = None,
         conn.commit()
     return {"ok": True, "name": name, "from_label": label,
             "count": int(row["count"]), "relabeled_segments": relabeled}
-
-
-def rename_speaker_label(old: str, new: str,
-                         tenant: str = tenants.DEFAULT_TENANT) -> int:
-    """把某个簇标签整体改名（不改 embedding）。返回受影响的段数。
-
-    与 `merge_speaker_into_named` 的区别：本函数**不产生新锚点**，只改标签。
-    用于「两个簇其实是同一个人但我只要标签一致」的场景。
-    """
-    with _lock:
-        conn = connect(tenant)
-        cur = conn.execute(
-            "UPDATE uploaded_segment SET speaker_label = ? WHERE speaker_label = ?",
-            (new, old))
-        n = int(cur.rowcount or 0)
-        conn.commit()
-        return n
-
-
 # --------------------------------------------------------------------------
 # 清理与导出
 # --------------------------------------------------------------------------
@@ -979,36 +954,10 @@ def mark_talk_played(turn_id: str, played_ms: int,
                      tenant: str = tenants.DEFAULT_TENANT) -> None:
     _write("UPDATE talk_message SET played_ms=? WHERE turn_id=?",
            (int(played_ms), turn_id), tenant)
-
-
-def get_talk_message(turn_id: str,
-                     tenant: str = tenants.DEFAULT_TENANT) -> dict[str, Any] | None:
-    return _query_one("SELECT * FROM talk_message WHERE turn_id=?", (turn_id,), tenant)
-
-
 def talk_messages_of_date(date: str,
                           tenant: str = tenants.DEFAULT_TENANT) -> list[dict[str, Any]]:
     return _query(
         "SELECT * FROM talk_message WHERE date=? ORDER BY ts ASC", (date,), tenant)
-
-
-def cleanup_talk_messages(before_ts: float,
-                          tenant: str = tenants.DEFAULT_TENANT) -> int:
-    """清理过期对话记录（默认保留策略由 sweeper 决定）。
-
-    只删没有回复的孤儿行：有回复的记录是「今天跟管家说了什么」的证据，
-    日报关联与效果复盘都要用，不能因为时间久了就清掉。
-    """
-    with _lock:
-        conn = connect(tenant)
-        cur = conn.execute(
-            "DELETE FROM talk_message WHERE ts < ? AND (reply_text IS NULL OR reply_text='')",
-            (before_ts,),
-        )
-        conn.commit()
-        return cur.rowcount
-
-
 # --------------------------------------------------------------------------
 # 推进工作台的推送记录（幂等）
 # --------------------------------------------------------------------------

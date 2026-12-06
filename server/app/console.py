@@ -658,11 +658,15 @@ _PAGE = """<!DOCTYPE html>
 :root{
   --bg:#0e1014; --panel:#161a22; --panel2:#1d222d; --panel3:#232936;
   --line:#2a3040; --line2:#333c4e;
-  --text:#e7eaf0; --dim:#98a1b3; --faint:#6b7484;
+  --text:#e7eaf0; --dim:#98a1b3; --faint:#8791a2;
   --teal:#2dd4a7; --amber:#f0b429; --red:#ef5350; --blue:#5b9dff;
+  /* 成功/就绪：Android 与 macOS 都用 green，控制台原先拿 teal 顶替，同一语义
+     在三端是两个色相。2026-12-06 补齐（暗色压 panel2 = 9.14）。 */
+  --green:#4ADE80;
   /* 2026-12-04：#8b8cf0 作 .pill.info 文字压在 #2C3148 上只有 4.33，提到 #9a9bf5 → 5.11 */
   --indigo:#9a9bf5;
   --teal-a:rgba(45,212,167,.14);  --teal-b:rgba(45,212,167,.42);
+  --green-a:rgba(74,222,128,.14); --green-b:rgba(74,222,128,.42);
   --amber-a:rgba(240,180,41,.14); --amber-b:rgba(240,180,41,.42);
   --blue-a:rgba(91,157,255,.14);  --blue-b:rgba(91,157,255,.42);
   --red-b:rgba(239,83,80,.42);
@@ -701,15 +705,19 @@ html[data-theme=light]{
        faint #676f80  白 5.05 · bg 4.70 · panel2 4.57              （原 3.06/2.77）
        amber #8f6300  白 5.31 · bg 4.95 · panel2 4.82              （原 4.41）
      faint 必须仍亮于 dim（#5a6472）才不倒挂层级，所以取 L=0.158 而非更暗的值。 */
-  --teal:#0a7a5f; --amber:#8f6300; --red:#cf3a37; --blue:#2c6bcb; --indigo:#5557cf;
-  --teal-a:rgba(10,122,95,.10);  --teal-b:rgba(10,122,95,.32);
-  --amber-a:rgba(143,99,0,.10);  --amber-b:rgba(143,99,0,.30);
-  --blue-a:rgba(44,107,203,.10);  --blue-b:rgba(44,107,203,.30);
-  --red-b:rgba(207,58,55,.32);
+  /* 2026-12-06 再压一档：原值在 Pill 底（tint@.10 over panel2）上只有 3.83–4.25。
+     新值三种用法全部 ≥4.5：Pill 底 / 白底作文字 / 白字压它（作按钮底）。 */
+  --teal:#086a52; --amber:#7d5600; --red:#b82f2c; --blue:#245cb0; --indigo:#5557cf;
+  --green:#0d6e31;
+  --teal-a:rgba(8,106,82,.10);  --teal-b:rgba(8,106,82,.32);
+  --green-a:rgba(13,110,49,.10); --green-b:rgba(13,110,49,.32);
+  --amber-a:rgba(125,86,0,.10);  --amber-b:rgba(125,86,0,.30);
+  --blue-a:rgba(36,92,176,.10);  --blue-b:rgba(36,92,176,.30);
+  --red-b:rgba(184,47,44,.32);
   --indigo-a:rgba(85,87,207,.10);  --indigo-b:rgba(85,87,207,.32);
   --bar:rgba(255,255,255,.86); --scroll:#c3cad6;
   --hover:rgba(20,26,36,.035); --hover2:rgba(20,26,36,.05);
-  --glow:rgba(10,122,95,.06); --on-accent:#ffffff;
+  --glow:rgba(8,106,82,.06); --on-accent:#ffffff;
   color-scheme:light;
 }
 html[data-theme=dark]{color-scheme:dark}
@@ -735,7 +743,7 @@ h1{display:flex;align-items:center;gap:var(--s2);font-size:var(--f5);font-weight
 h1 img{width:22px;height:22px;border-radius:5px;display:block;flex:0 0 auto}
 #svc{display:inline-flex;align-items:center;gap:var(--s2);color:var(--dim);font-size:var(--f2)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;flex:0 0 auto}
-.dot.on{background:var(--teal);box-shadow:0 0 6px var(--teal-b)}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green-b)}
 .dot.off{background:var(--red)} .dot.wait{background:var(--amber)}
 .spacer{flex:1}
 #tenantSel{min-width:150px;max-width:min(260px,34vw);font-weight:500}
@@ -800,7 +808,7 @@ tr:hover td{background:var(--hover)}
 
 .pill{display:inline-block;padding:2px var(--s2);border-radius:var(--rp);font-size:var(--f2);
   background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
-.pill.on{background:var(--teal-a);border-color:var(--teal-b);color:var(--teal)}
+.pill.on{background:var(--green-a);border-color:var(--green-b);color:var(--green)}
 .pill.warn{background:var(--amber-a);border-color:var(--amber-b);color:var(--amber)}
 .pill.info{background:var(--blue-a);border-color:var(--blue-b);color:var(--blue)}
 .row{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
@@ -955,23 +963,23 @@ canvas.railcv{display:block;width:100%;height:44px;touch-action:none;cursor:poin
   <button id="themeBtn" title="界面主题：跟随系统 / 浅色 / 深色">跟随系统</button>
   <button id="reloadBtn" title="重新读取当前页的数据">刷新</button>
   <select id="tenantSel" title="租户空间：每部手机一个空间，数据完全隔离"></select>
-  <input id="token" placeholder="配对 Token" type="password">
+  <input id="token" placeholder="配对 Token" aria-label="配对 Token" type="password">
   <button id="save">保存</button>
 </header>
 
-<nav>
-  <button data-tab="overview" class="on">概览</button>
-  <button data-tab="report">日报</button>
-  <button data-tab="industry">行业词表</button>
-  <button data-tab="speakers">角色</button>
-  <button data-tab="devices">设备与管家</button>
-  <button data-tab="spaces">空间管理</button>
-  <button data-tab="settings">设置</button>
-  <button data-tab="logs">日志</button>
+<nav role="tablist" aria-label="工作台分区">
+  <button data-tab="overview" role="tab" aria-selected="true" class="on">概览</button>
+  <button data-tab="report" role="tab" aria-selected="false">日报</button>
+  <button data-tab="industry" role="tab" aria-selected="false">行业词表</button>
+  <button data-tab="speakers" role="tab" aria-selected="false">角色</button>
+  <button data-tab="devices" role="tab" aria-selected="false">设备与管家</button>
+  <button data-tab="spaces" role="tab" aria-selected="false">空间管理</button>
+  <button data-tab="settings" role="tab" aria-selected="false">设置</button>
+  <button data-tab="logs" role="tab" aria-selected="false">日志</button>
 </nav>
 
 <main>
-  <div id="msg" class="msg hide"></div>
+  <div id="msg" class="msg hide" role="status" aria-live="polite"></div>
 
   <section id="tab-overview">
     <div class="grid2">
@@ -1062,7 +1070,7 @@ canvas.railcv{display:block;width:100%;height:44px;touch-action:none;cursor:poin
         white-space:pre-wrap;font-size:var(--f3);line-height:1.8"></div>
       <div class="row" style="margin-top:var(--s3)">
         <button id="spCopy">复制朗读文本</button>
-        <input id="spName" placeholder="角色名（1-16 字，如 张三）" style="flex:0 1 220px;min-width:170px">
+        <input id="spName" placeholder="角色名（1-16 字，如 张三）" aria-label="角色名" style="flex:0 1 220px;min-width:170px">
         <input id="spFile" type="file" accept=".wav,audio/wav,audio/x-wav">
         <button id="spUpload" class="primary">上传并注册</button>
       </div>
@@ -1093,8 +1101,8 @@ canvas.railcv{display:block;width:100%;height:44px;touch-action:none;cursor:poin
       <h2>管家角色</h2>
       <div id="botList" class="grid2"></div>
       <div class="row" style="margin-top:var(--s3)">
-        <input id="newBotId" placeholder="角色 ID（小写字母开头，如 store）" style="flex:0 1 250px;min-width:170px">
-        <input id="newBotName" placeholder="显示名（如 门店管家）" style="flex:0 1 180px;min-width:150px">
+        <input id="newBotId" placeholder="角色 ID（小写字母开头，如 store）" aria-label="角色 ID" style="flex:0 1 250px;min-width:170px">
+        <input id="newBotName" placeholder="显示名（如 门店管家）" aria-label="显示名" style="flex:0 1 180px;min-width:150px">
         <button id="addBot" class="primary">新建角色</button>
       </div>
       <p style="color:var(--dim);font-size:var(--f2);margin:var(--s3) 0 0">
@@ -1117,7 +1125,7 @@ canvas.railcv{display:block;width:100%;height:44px;touch-action:none;cursor:poin
     </div>
     <div class="card"><h2>新增空间</h2>
       <div class="row">
-        <input id="newTid" placeholder="空间 ID（小写字母开头，如 zhangsan）" style="flex:0 1 280px;min-width:170px">
+        <input id="newTid" placeholder="空间 ID（小写字母开头，如 zhangsan）" aria-label="空间 ID" style="flex:0 1 280px;min-width:170px">
         <input id="newTname" placeholder="显示名（如 张三）" style="flex:0 1 180px;min-width:150px">
         <button id="addTenant" class="primary">创建</button>
       </div>
@@ -1631,7 +1639,7 @@ function renderIndustry() {
   // 「编辑」按钮必须 stopPropagation：.ind 整行是「切换行业」的点击区，
   // 不拦一下，点编辑会顺手把行业切了（切行业要清 ASR 缓存并重建热词）。
   $('indList').innerHTML = (i.available || []).map(x =>
-    '<div class="ind' + (x.key === i.current ? ' on' : '') + '" data-key="' + esc(x.key) + '">' +
+    '<div class="ind' + (x.key === i.current ? ' on' : '') + '" role="button" tabindex="0"' + ' aria-pressed="' + (x.key === i.current ? 'true' : 'false') + '" data-key="' + esc(x.key) + '">' +
       '<div>' + esc(x.label) + '</div>' +
       '<div style="display:flex;align-items:center;gap:var(--s3)">' +
         '<span style="color:var(--dim);font-size:var(--f2)">' + esc(x.terms) + ' 词' +
@@ -1644,6 +1652,11 @@ function renderIndustry() {
     b.onclick = ev => { ev.stopPropagation(); openIndEditor(b.dataset.indedit); };
   });
   document.querySelectorAll('.ind').forEach(el => {
+    // ⚠️ 2026-12-06：加了 role=button + tabindex=0 之后必须同时给键盘事件，
+    // 否则能聚焦却不能激活 —— 仍不满足 WCAG 2.1.1（键盘可达）。
+    el.onkeydown = ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); el.click(); }
+    };
     el.onclick = async () => {
       if (el.classList.contains('on')) return;
       const key = el.dataset.key;

@@ -36,8 +36,6 @@ object TriggerMode {
         else -> mode
     }
 
-    /** 该模式是否需要联网探测 Mac */
-    fun needsProbe(mode: String): Boolean = mode == AUTO
 }
 
 /**

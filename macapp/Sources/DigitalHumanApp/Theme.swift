@@ -127,13 +127,11 @@ enum Theme {
     static let amber = Color.dh(0x9A5402, 0xFBBF24)     // 最差 4.72
     static let red = Color.dh(0xC81E1E, 0xF87171)       // 最差 4.53
     static let green = Color.dh(0x0D6E31, 0x4ADE80)     // 最差 5.18
-    static let onAccent = Color.dh(0xFFFFFF, 0x06211C)
 
     // 圆角阶梯（与 APK 一致）
     static let radiusS: CGFloat = 6
     static let radiusM: CGFloat = 10
     static let radiusL: CGFloat = 14
-    static let radiusXL: CGFloat = 20
 
     // 间距网格（8dp 基）
     static let space1: CGFloat = 4

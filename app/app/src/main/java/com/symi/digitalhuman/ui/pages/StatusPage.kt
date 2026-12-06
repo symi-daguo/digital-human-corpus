@@ -87,6 +87,11 @@ fun StatusPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
     val playableAll by vm.playableSegments.collectAsStateWithLifecycle()
     val playing by vm.playback.collectAsStateWithLifecycle()
     val markMessage by vm.markMessage.collectAsStateWithLifecycle()
+    // ⚠️ 2026-12-06：立即处理的结果反馈（原来成功失败都只进 logcat）
+    val uploadNowMessage by vm.uploadNowMessage.collectAsStateWithLifecycle()
+    // ⚠️ 2026-12-06：手动开始被采集时段拦截时的提示。原来只写进 StateFlow，
+    // 界面从没读过 —— 用户点了「开始录音」什么都没发生，也看不到原因。
+    val windowBlocked by vm.windowBlocked.collectAsStateWithLifecycle()
     val talkMessage by vm.talkMessage.collectAsStateWithLifecycle()
     val talkBusy by vm.talkBusy.collectAsStateWithLifecycle()
 
@@ -277,6 +282,18 @@ fun StatusPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
                         Spacer(Modifier.height(12.dp))
                         // 手动开始/停止：仅在 MANUAL/ALWAYS 下显示（AUTO 由触发源决定）
                         if (settings.triggerMode != TriggerMode.AUTO) {
+                            if (windowBlocked != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    windowBlocked.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.Amber,
+                                )
+                                LaunchedEffect(windowBlocked) {
+                                    kotlinx.coroutines.delay(5000)
+                                    vm.clearWindowBlocked()
+                                }
+                            }
                             PrimaryButton(
                                 if (captureRunning) "停止录音" else "开始录音",
                                 onClick = { if (captureRunning) vm.stopCapture() else vm.startCapture() },
@@ -299,6 +316,21 @@ fun StatusPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
                                 accent = Glass.Indigo,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                        // ⚠️ 2026-12-06：点完按钮原来没有任何反馈，失败时界面与
+                        // 「什么都没发生」完全一样。这里显示结果，4 秒后自动清。
+                        if (uploadNowMessage != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                uploadNowMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (uploadNowMessage.orEmpty().startsWith("处理失败"))
+                                    Glass.Red else Glass.TextFaint,
+                            )
+                            LaunchedEffect(uploadNowMessage) {
+                                kotlinx.coroutines.delay(4000)
+                                vm.clearUploadNowMessage()
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
                         // 重要时刻标记（DayoTag 式随手标记）：按一下在日报里留一个
@@ -656,7 +688,7 @@ private fun PlaybackCard(
             }
             if (playingId != null) {
                 if (totalPages > 1) Spacer(Modifier.width(8.dp))
-                GhostButton("停止回放", onClick = onStop, accent = Glass.Red, height = 36.dp)
+                GhostButton("停止回放", onClick = onStop, accent = Glass.Red, height = 48.dp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -808,7 +840,8 @@ private fun PlaybackRow(seg: Segment, isPlaying: Boolean, onToggle: () -> Unit) 
             if (isPlaying) "停止" else "播放",
             onClick = onToggle,
             accent = if (isPlaying) Glass.Red else Glass.Teal,
-            height = 32.dp,
+            // ⚠️ 2026-12-06：32dp 低于 M3 的 48dp 最小触摸目标
+            height = 48.dp,
         )
     }
 }

@@ -313,6 +313,9 @@ fun CollapsibleHint(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { expanded = !expanded }
+                // ⚠️ 2026-12-06：原来 padding 4dp + labelMedium 行高 16sp = 24dp，
+                // 是 M3 最小触摸目标 48dp 的一半，而设置页有 9 处共用这个组件。
+                .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp, horizontal = 6.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {

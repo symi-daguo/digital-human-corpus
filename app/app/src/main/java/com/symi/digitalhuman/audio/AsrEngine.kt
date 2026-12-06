@@ -77,12 +77,5 @@ class AsrEngine(
         private const val LANGUAGE = "zh"
         const val SAMPLE_RATE = 16000
 
-        /** 模型是否打进 assets（false 时调用方走首次下载流程）。 */
-        fun isBundled(assets: AssetManager): Boolean = try {
-            assets.open(MODEL_PATH).close()
-            true
-        } catch (e: Exception) {
-            false
-        }
     }
 }

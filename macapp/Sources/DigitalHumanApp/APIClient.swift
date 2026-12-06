@@ -35,7 +35,6 @@ struct ConsoleState: Decodable, Equatable {
         let version: String
         let port: Int
         let lanIps: [String]
-        let tokenEnabled: Bool
     }
 
     struct ModelInfo: Decodable, Equatable {
@@ -45,7 +44,6 @@ struct ConsoleState: Decodable, Equatable {
         let asrFinal: String
         let asrFinalRewrite: Bool
         let hotwords: [String]
-        let hotwordMax: Int
     }
 
     struct IndustryInfo: Decodable, Equatable {

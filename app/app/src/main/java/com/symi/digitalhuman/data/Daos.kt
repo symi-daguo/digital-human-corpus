@@ -35,10 +35,6 @@ interface SessionDao {
      */
     @Query("UPDATE session SET endedAt = :now, endReason = :reason WHERE endedAt IS NULL AND startedAt < :cutoff")
     suspend fun closeStaleSessions(now: Long, reason: String, cutoff: Long): Int
-
-    @Query("SELECT COALESCE(COUNT(*),0) FROM session WHERE startedAt >= :dayStart AND startedAt < :dayEnd")
-    suspend fun countBetween(dayStart: Long, dayEnd: Long): Int
-
     @Query("SELECT * FROM session WHERE startedAt >= :dayStart AND startedAt < :dayEnd ORDER BY startedAt DESC")
     fun observeBetween(dayStart: Long, dayEnd: Long): Flow<List<Session>>
 
@@ -268,10 +264,6 @@ interface SegmentDao {
         speakerLabel: String,
         isSpeech: Boolean?,
     )
-
-    @Query("SELECT * FROM segment WHERE sessionId = :sessionId ORDER BY startOffsetMs")
-    fun observeOfSession(sessionId: Long): Flow<List<Segment>>
-
     /** 全部可回放段（有音频文件、时长达标、未软删除），倒序，供状态页按天分组 + 分页。
      *  时长阈值引用共享常量 MIN_SEGMENT_MS：与 VAD 落盘、统计聚合、上传清理同源，
      *  避免改阈值时漏改导致「列表有、统计没有」的静默不一致。
@@ -336,16 +328,6 @@ interface StatDao {
     // REPLACE：复合主键 (date, hour) 重复聚合时覆盖（裸 @Insert 冲突抛异常 → Worker 崩溃，实测踩坑）
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsert(s: StatHour)
-
-    @Query("SELECT * FROM stat_hour WHERE date = :date ORDER BY hour")
-    suspend fun ofDate(date: String): List<StatHour>
-
-    @Query("SELECT * FROM stat_hour WHERE date = :date ORDER BY hour")
-    fun observeDate(date: String): Flow<List<StatHour>>
-
-    @Query("SELECT COALESCE(SUM(recordSeconds),0) FROM stat_hour WHERE date = :date")
-    fun observeDaySeconds(date: String): Flow<Long>
-
     /** 重算某天统计前先清空，避免「数据从有变无」时残留旧值。 */
     @Query("DELETE FROM stat_hour WHERE date = :date")
     suspend fun clearDate(date: String)

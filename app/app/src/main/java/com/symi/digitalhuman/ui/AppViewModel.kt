@@ -381,7 +381,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val existing = runCatching { db.reportDao().of(date) }.getOrNull()
         if (existing?.ready == true) return@launch
         runCatching { LocalApiServer.generateReport(getApplication(), date) }
-            .onFailure { android.util.Log.w("Report", "auto generate failed: ${it.message}") }
+            .onSuccess { _reportError.value = null }
+            .onFailure {
+                android.util.Log.w("Report", "auto generate failed: ${it.message}")
+                // ⚠️ 2026-12-06：原来失败只进 logcat，页面永远停在「还没有日报」——
+                // 用户分不清「还没生成」与「生成失败了」，只会反复等。
+                _reportError.value = "日报生成失败：${it.message ?: "未知错误"}"
+            }
     }
 
     // ---------- 日报 ----------
@@ -461,7 +467,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // 20 段约 2 分钟，剩下的留给增量触发或再点一次。
             val n = LocalApiServer.cleanBatch(getApplication(), 20)
             android.util.Log.i("UploadNow", "本机立即处理: $n 段")
-        }.onFailure { android.util.Log.w("UploadNow", "立即处理失败: ${it.message}") }
+            n
+        }.onSuccess { n ->
+            // ⚠️ 2026-12-06：原来成功失败都只进 logcat —— 用户点完按钮得不到任何
+            // 确认，失败时界面与「什么都没发生」完全一样。补界面反馈。
+            _uploadNowMessage.value = if (n > 0) "已处理 $n 段" else "没有待处理的段"
+        }.onFailure {
+            android.util.Log.w("UploadNow", "立即处理失败: ${it.message}")
+            _uploadNowMessage.value = "处理失败：${it.message ?: "未知错误"}"
+        }
     }
 
     // ---------- 拾音暂停（保持会话与服务存活，仅停止单写入） ----------
@@ -807,8 +821,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetBackup() { _backup.value = BackupState.Idle }
-
     // ---------- 导入 / 导出（2026-09-15） ----------
     /**
      * 导出/恢复的进行态与结果。
@@ -886,9 +898,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _ttsTesting.value = false
         }
     }
-
-    /** 清掉上次的测试结果（用户下次点按钮时不该还挂着上一次的文案） */
-    fun resetTtsTest() { _ttsTest.value = null }
 
     /**
      * 把服务端某份备份导出到本机。
@@ -973,6 +982,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 重要时刻标记（DayoTag 式随手标记） ----------
+    // ⚠️ 2026-12-06 新增：立即处理的结果反馈（原来只有 logcat）
+    private val _uploadNowMessage = MutableStateFlow<String?>(null)
+    val uploadNowMessage: StateFlow<String?> = _uploadNowMessage
+    fun clearUploadNowMessage() { _uploadNowMessage.value = null }
+
+    // ⚠️ 2026-12-06 新增：日报自动生成的错误态（原来失败被吞，页面停在「还没有日报」）
+    private val _reportError = MutableStateFlow<String?>(null)
+    val reportError: StateFlow<String?> = _reportError
+    fun clearReportError() { _reportError.value = null }
+
     private val _markMessage = MutableStateFlow<String?>(null)
     val markMessage: StateFlow<String?> = _markMessage
 

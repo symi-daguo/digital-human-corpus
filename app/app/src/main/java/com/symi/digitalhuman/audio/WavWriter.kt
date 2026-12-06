@@ -11,8 +11,6 @@ class WavWriter(private val file: File, private val sampleRate: Int = 16000, pri
     private var raf: RandomAccessFile? = null
     private var dataBytes = 0L
 
-    val byteSize: Long get() = dataBytes + 44
-
     fun start() {
         raf = RandomAccessFile(file, "rw").apply {
             setLength(0)
@@ -70,17 +68,6 @@ class WavWriter(private val file: File, private val sampleRate: Int = 16000, pri
     }
 
     companion object {
-        /** 崩溃恢复：对孤儿 PCM 文件补头（把前 44 字节视为待修头部） */
-        fun repair(file: File, sampleRate: Int = 16000, channels: Short = 1): Boolean {
-            if (!file.exists() || file.length() <= 44) return false
-            val dataLen = file.length() - 44
-            val w = WavWriter(file, sampleRate, channels)
-            w.start()
-            w.dataBytes = dataLen
-            w.close()
-            return true
-        }
-
         private fun RandomAccessFile.writeIntLe(v: Int) {
             write(v and 0xFF); write((v shr 8) and 0xFF); write((v shr 16) and 0xFF); write((v shr 24) and 0xFF)
         }

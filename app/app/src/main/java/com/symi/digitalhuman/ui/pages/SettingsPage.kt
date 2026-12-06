@@ -1066,7 +1066,7 @@ private fun AddSpeakerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                                 if (playing) "停止试听" else "试听样本",
                                 onClick = { if (playing) vm.stopSample() else vm.playSample(f) },
                                 accent = Glass.Indigo,
-                                height = 44.dp,
+                                height = 48.dp,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -1114,33 +1114,33 @@ private fun AddSpeakerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         confirmButton = {
             when (step) {
                 EnrollStep.NAME -> PrimaryButton(
-                    "下一步", height = 44.dp,
+                    "下一步", height = 48.dp,
                     onClick = { vm.resetEnroll(); step = EnrollStep.READY },
                 )
                 EnrollStep.READY -> PrimaryButton(
-                    "开始录音（30 秒）", height = 44.dp,
+                    "开始录音（30 秒）", height = 48.dp,
                     onClick = { vm.recordEnrollSample(label) },
                 )
                 EnrollStep.RECORDING -> GhostButton(
-                    "取消录音", height = 44.dp, accent = Glass.Red,
+                    "取消录音", height = 48.dp, accent = Glass.Red,
                     onClick = { vm.cancelEnroll(); step = EnrollStep.READY },
                 )
                 EnrollStep.REVIEW -> {
                     val f = recordedFile
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GhostButton(
-                            "重录", height = 44.dp, accent = Glass.Amber,
+                            "重录", height = 48.dp, accent = Glass.Amber,
                             onClick = { vm.cancelEnroll(); step = EnrollStep.READY },
                         )
                         PrimaryButton(
-                            "提交", height = 44.dp,
+                            "提交", height = 48.dp,
                             enabled = f != null && state !is AppViewModel.EnrollState.Uploading,
                             onClick = { if (f != null) vm.submitEnrollSample(label, f) },
                         )
                     }
                 }
                 EnrollStep.DONE -> PrimaryButton(
-                    "完成", height = 44.dp,
+                    "完成", height = 48.dp,
                     onClick = { vm.resetEnroll(); onDismiss() },
                 )
             }

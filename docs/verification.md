@@ -635,3 +635,92 @@ A/B 五条判据（同批 200 段 / 同 seed / A 先到 200/200 / A 对上术语
 7. **跨端 token 漂移**：控制台自成第三套色板，缺 `--green`（Android/Mac 用 green 表示成功，控制台用 teal）。
 8. **GitHub 远端**：`origin` 本地配置曾误指向不存在的 `simi-daguo`，已修正为 `symi-daguo`；
    远端历史已被重写为干净版本（purge 前对象返回 404、git 报 `not our ref`）。
+
+---
+
+## §59 v0.0.8：把 §58 遗留项全部做掉（2026-12-06）
+
+### 一、对比度（控制台是三端里唯一的硬伤）
+
+| 项 | 改前 | 改后 | 判据 |
+|---|---|---|---|
+| 暗色 `--faint`（23 张卡标题 / 表头 / 空态文案 / 全部说明段共用） | `#6b7484` 最差 **3.38** | `#8791a2` 最差 **5.01** | WCAG AA ≥4.5 |
+| 浅色强调色 teal/amber/red/blue | Pill 底 3.83–4.25 | 4.69–5.15 | 三种用法全部 ≥4.5 |
+| 控制台缺 `--green` | 无（用 teal 顶替「成功/就绪」） | 暗 `#4ADE80` / 浅 `#0d6e31` | 与 Android/macOS 同语义同色相 |
+
+浅色强调色是**加深**而非提亮 —— 加深对三种用法（白底作文字 / Pill 底文字 / 白字压它作按钮底）
+**全部是净改善**，实算确认。`.dot.on` / `.pill.on` 的「就绪」态从 teal 改 green，
+消掉「同一语义在三端两个色相」。
+
+### 二、Android 触控目标（Material 3 ≥48dp）
+
+| 控件 | 改前 | 改后 | 影响面 |
+|---|---|---|---|
+| `CollapsibleHint` 折叠控件 | **24dp**（padding 4dp + labelMedium 16sp） | 48dp | 设置页 **9 处**共用 |
+| 声纹弹窗按钮 | 44dp | 48dp | 7 处 |
+| 停止回放 | 36dp | 48dp | 1 处 |
+| 播放/停止 | 32dp | 48dp | 1 处 |
+
+`StatRow` 的 `heightIn(min = 36.dp)` **保留** —— 它是纯展示行、不可点，不适用触控判据。
+
+### 三、三个「失败被吞」（用户点了没反馈）
+
+| 位置 | 原来 | 现在 |
+|---|---|---|
+| 立即处理 | 成功失败都只进 logcat，界面与「什么都没发生」一样 | 显示「已处理 N 段」/「处理失败：…」，4 秒自动清 |
+| 日报自动生成失败 | 只进 logcat，页面永远停在「还没有日报」 | 空态区分「还没有日报」与「日报生成失败」（红色） |
+| 手动开始被采集时段拦截 | `_windowBlocked` 被写入但**界面从没读过** | 在「开始录音」按钮上方显示原因，5 秒自动清 |
+
+第三条是复核时发现的：**审计建议删掉它**（公开的 `windowBlocked` 零引用），但 `_windowBlocked.value`
+在 `AppViewModel.kt:301` 确实被写入 —— 说明这条提示算出来了却从不让用户看见，
+和前两条是同一类。删掉会丢掉意图，**接到界面上**才是对的。
+
+### 四、控制台无障碍（改前全站 0 个 aria/role）
+
+- 错误/提示条：`role="status"` + `aria-live="polite"`（WCAG 4.1.3，屏幕阅读器要能播报）
+- 页签：`nav role="tablist"` + 8 个按钮 `role="tab"` + `aria-selected`（WCAG 4.1.2）
+- 5 个只靠 placeholder 当标签的输入框：补 `aria-label`（WCAG 3.3.2）
+- 可点的行业 `<div>`：`role="button"` + `tabindex="0"` + `aria-pressed`，
+  **并补 Enter/空格键盘事件** —— 只加 tabindex 能聚焦却不能激活，仍不满足 WCAG 2.1.1
+
+### 五、死代码（24 个零引用符号，逐个实证后删）
+
+Kotlin 16（`StatDao` 3 个零调用查询 + `SegmentDao.observeOfSession` +
+`SessionDao.countBetween` + `WavWriter.repair/byteSize` +
+`VoiceprintEngine.nextOtherLabel` + `AsrEngine.isBundled` +
+`SettingsStore.needsProbe` + `AppViewModel.resetBackup/resetTtsTest` +
+`MacClient.playable`）、Python 5（`store.rename_speaker_label` /
+`cleanup_talk_messages` / `get_talk_message` / `get_named_speakers_with_embeddings` /
+`config.read_industry_text`）、Swift 4（2 个未读的 Decodable 字段 + 2 个未用常量）。
+
+Swift 那 2 个 Decodable 字段服务端仍在发（`token_enabled` / `hotword_max`），
+删掉安全 —— Codable 忽略多余键。
+
+删除后 `git grep` 逐个复核：**24 个全部 0 命中**。
+
+### 六、验证（全部实测）
+
+| 层 | 结果 |
+|---|---|
+| Android `assembleRelease` | BUILD SUCCESSFUL |
+| Swift `swift build -c release` | Build complete (13.99s) |
+| Rust `cargo check` | 通过（v0.0.7 已验，本轮未动 Rust） |
+| 7 个 Python 模块 | 用**打包 App 的 python** 真 import 全过 |
+| 手机 0.0.8/120 | 双前台服务在跑、RSS 549MB、**FATAL 0 / AndroidRuntime 0**、本地 API 仍返回合法 JSON |
+| Mac 0.0.8 | `/api/health` 200、`state` 含 `today` 字段、RSS 85MB、**0 ERROR/Traceback** |
+| 版本自检 | 7 处一致，退出码 0 |
+
+### 七、仍然没做（附理由，不是遗漏）
+
+1. **`force=1` 强制重算** —— `run_for_date` 收了 `force` 从不读它。早退分支上写着
+   实测踩过的「日报被清空」坑，让 force 绕过它有把数据丢失放回来的风险。
+   **需先验证绕过早退不会重现该坑**，不能顺手改。
+2. **`serde` / `serde_json`** —— `src/*.rs` 零引用，但它们是 tauri 传递依赖且显式开了
+   `features = ["derive"]`，删直接声明可能让 derive 特性不再启用。**要删必须先跑完整 build**。
+3. **三端「语音段」口径不一致** —— Android 用本机口径（`filePath!='' AND durationMs>=2200
+   AND status!=DELETED`），Mac 用服务端口径（`uploaded_segment WHERE is_speech=1 AND text!=''`），
+   同一天手机显示 12 段、Mac 显示 3 段。**统一到哪个口径是产品决策**，不能替你定。
+4. **Mac 135 处 `.font(.system(size:))` 写死** —— 不响应 macOS「辅助功能 → 最小字号」。
+   改成语义字体的改动面大（135 处），且要真机验证视觉不跑版。
+5. **Android 展开屏 900dp 上限** —— 大屏两侧各留约 150dp。控制台已用 `--page:3200px` +
+   `--edge` 解决同一问题，Android 端可照做。

@@ -767,9 +767,6 @@ class MacClient(private val s: AppSettings) {
         val reason: String,
         val totalMs: Long,
     ) {
-        /** 值得播放：拿到了文本且有音频 */
-        val playable: Boolean get() = replyText.isNotBlank() && audioUrl != null
-
         /**
          * 终态：这一轮的结果不会再变。
          *

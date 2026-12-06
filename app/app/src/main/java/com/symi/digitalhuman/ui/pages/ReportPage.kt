@@ -89,6 +89,9 @@ fun ReportPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     // 每天已清洗的段：日报表还没产出时用它兜底，别让用户对着空页面（2026-11-30）
     val cleanSegs by vm.todayCleanSegments.collectAsStateWithLifecycle()
+    // ⚠️ 2026-12-06：日报自动生成的错误态（原来失败只进 logcat，页面永远停在
+    // 「还没有日报」，用户分不清「还没生成」与「生成失败了」）
+    val reportError by vm.reportError.collectAsStateWithLifecycle()
 
     // 本机模式：进页面就触发一次当天日报生成（幂等，已有 ready 就跳过）
     LaunchedEffect(today, settings.mode) {
@@ -129,7 +132,7 @@ fun ReportPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
                 if (settings.mode == com.symi.digitalhuman.data.RunMode.LOCAL) "本机处理完成后自动生成" else "Mac 批量处理后自动生成",
             )
             Spacer(Modifier.height(16.dp))
-            EmptyReportState(processMinute = settings.processMinuteOfDay)
+            EmptyReportState(processMinute = settings.processMinuteOfDay, error = reportError)
         }
         return
     }
@@ -184,7 +187,7 @@ fun ReportPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
 
 /** 空态：等生成中提示（占满头部以下的剩余空间，居中展示） */
 @Composable
-private fun EmptyReportState(processMinute: Int) {
+private fun EmptyReportState(processMinute: Int, error: String? = null) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -193,15 +196,18 @@ private fun EmptyReportState(processMinute: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "还没有日报",
+            // ⚠️ 2026-12-06：原来生成失败也显示「还没有日报」，用户分不清
+            // 「还没生成」与「生成失败了」，只会反复等。失败要如实说。
+            if (error != null) "日报生成失败" else "还没有日报",
             style = MaterialTheme.typography.headlineSmall,
-            color = Glass.Text,
+            color = if (error != null) Glass.Red else Glass.Text,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "每天 ${formatMinuteOfDay(processMinute)} Mac 批量处理完成后，\n原始转写 / 去口气干净稿 / 总结会同步到这里。",
+            error ?: "每天 ${formatMinuteOfDay(processMinute)} Mac 批量处理完成后，\n" +
+                "原始转写 / 去口气干净稿 / 总结会同步到这里。",
             style = MaterialTheme.typography.bodyMedium,
-            color = Glass.TextDim,
+            color = if (error != null) Glass.Red else Glass.TextDim,
         )
     }
 }

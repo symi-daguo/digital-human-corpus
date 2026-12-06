@@ -222,16 +222,6 @@ def industry_file(name: str) -> Path:
         if b.is_file():
             return b
     return Path(INDUSTRY_DIR) / "general.txt"
-
-
-def read_industry_text(name: str) -> str:
-    """词表原文（含注释行），给 App 编辑器做起点。取不到回空串。"""
-    try:
-        return industry_file(name).read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-
 def write_industry_text(name: str, text: str) -> Path:
     """把编辑后的词表写到用户数据目录（不动 bundle），返回写入路径。
 
