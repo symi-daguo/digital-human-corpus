@@ -72,9 +72,12 @@ tools/            运维脚本
 | `silero_vad.onnx` | 2.2 MB | VAD | ✅ 已入库 |
 | `smarthome-granite-v5-Q4_0.gguf` | 2.0 GB | 可选清洗/HA 动作 LLM（`DH_LLM_BACKEND=llama`） | ❌ 不入库，见 `lora/README.md` 的启动脚本 |
 
-> 声纹模型因单文件 37.8 MB 过大，仓库存的是 base64 分片
+> 声纹模型因单文件 37.8 MB 过大，仓库存的是 11 个分片
 > （`speaker_ecapa.onnx.b64part0` … `b64part10`）。克隆后先执行
-> `bash tools/restore-speaker-model.sh` 还原完整文件，脚本会校验 SHA256。
+> `bash tools/restore-speaker-model.sh` 还原完整文件，**脚本会校验 SHA256**
+> （基准 `e2d20482…`，39,593,765 字节），不匹配会删掉产物并以非 0 退出 ——
+> 坏模型混进构建要到很久以后才暴露得出来。
+> 分片历史上用过两种存法（原始二进制分块 / base64 文本），脚本两种都认。
 > 三个已入库的权重许可证都允许再分发（Apache-2.0 / MIT），明细见 [`NOTICE.md`](NOTICE.md)。
 > ASR 的安装步骤见 [`docs/deployment.md`](docs/deployment.md)。
 
