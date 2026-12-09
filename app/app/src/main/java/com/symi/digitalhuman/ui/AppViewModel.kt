@@ -602,8 +602,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         _enroll.value = EnrollState.Error("提取声纹失败，请重录")
                         return@launch
                     }
+                    // 2026-12-09：注册录音落盘，供试听/辨认/备份
+                    val savedPath = com.symi.digitalhuman.audio.VoiceprintEngine
+                        .persistSample(getApplication(), name, file)
                     com.symi.digitalhuman.audio.VoiceprintEngine
-                        .enroll(getApplication(), name, emb, isOwner = (name == "本人"))
+                        .enroll(getApplication(), name, emb, isOwner = (name == "本人"),
+                                samplePath = savedPath)
                     true
                 }.getOrDefault(false)
                 if (ok) {
@@ -726,6 +730,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 角色操作结果提示（删除失败原因等），null = 无待展示提示 */
     private val _speakerMessage = MutableStateFlow<String?>(null)
     val speakerMessage: StateFlow<String?> = _speakerMessage
+
+    // ---------- 声纹角色管理（2026-12-09） ----------
+
+    /** 角色明细（名字 / 备注 / 样本路径 / 锚点数），供设置页列表渲染。 */
+    private val _roles = MutableStateFlow<List<com.symi.digitalhuman.audio.SpeakerStore.Role>>(emptyList())
+    val roles: StateFlow<List<com.symi.digitalhuman.audio.SpeakerStore.Role>> = _roles
+
+    fun refreshRoles() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _roles.value = runCatching {
+                com.symi.digitalhuman.audio.SpeakerStore.listRoles(getApplication())
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** 改名：一人多锚点一起改。 */
+    fun renameSpeaker(from: String, to: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val n = if (settings.value.mode == com.symi.digitalhuman.data.RunMode.LOCAL) {
+                com.symi.digitalhuman.audio.SpeakerStore.rename(getApplication(), from, to)
+            } else {
+                // 局域网模式的角色表在 Mac 服务端，手机侧无权改；提示去工作台操作
+                _speakerMessage.value = "局域网模式下请在 Mac 工作台管理声纹角色"
+                0
+            }
+            _speakerMessage.value = if (n > 0) "已改名：$from → $to" else "改名失败"
+            refreshSpeakers(); refreshRoles()
+            if (n > 0) {
+                // rename 影响行数 > 0 不代表所有端生效，但本机已写成功
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { done(n > 0) }
+        }
+    }
+
+    /** 备注：空串清空。 */
+    fun noteSpeaker(name: String, note: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = if (settings.value.mode == com.symi.digitalhuman.data.RunMode.LOCAL) {
+                com.symi.digitalhuman.audio.SpeakerStore.updateNote(getApplication(), name, note)
+            } else {
+                _speakerMessage.value = "局域网模式下请在 Mac 工作台管理声纹角色"
+                false
+            }
+            _speakerMessage.value = if (ok) "备注已保存" else "备注保存失败"
+            refreshRoles()
+            withContext(kotlinx.coroutines.Dispatchers.Main) { done(ok) }
+        }
+    }
+
+    /** 试听注册样本（外放，播放期间不影响采集——只是短暂占用音频焦点）。 */
+    fun playSpeakerSample(path: String) {
+        if (path.isBlank() || !java.io.File(path).exists()) {
+            _speakerMessage.value = "这条角色没有保存样本（早期注册的没有录音）"
+            return
+        }
+        runCatching {
+            val mp = android.media.MediaPlayer()
+            mp.setDataSource(path)
+            mp.setOnCompletionListener { it.release() }
+            mp.setOnErrorListener { p, _, _ -> p.release(); true }
+            mp.prepare()
+            mp.start()
+            _speakerMessage.value = "正在播放样本…"
+        }.onFailure { _speakerMessage.value = "播放失败：${it.message}" }
+    }
 
     fun refreshSpeakers() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {

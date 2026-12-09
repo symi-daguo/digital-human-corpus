@@ -35,15 +35,28 @@ object SpeakerStore {
     /** 幂等建表。在 [VoiceprintEngine.init] 里调，不依赖 Room 的迁移链。 */
     fun ensureTable(context: Context): Boolean {
         return runCatching {
-            AppDatabase.get(context).openHelper.writableDatabase.execSQL(
+            val db = AppDatabase.get(context).openHelper.writableDatabase
+            db.execSQL(
                 """CREATE TABLE IF NOT EXISTS speaker (
                     id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     name TEXT NOT NULL,
                     embedding BLOB NOT NULL,
                     isOwner INTEGER NOT NULL,
-                    updatedAt INTEGER NOT NULL
+                    updatedAt INTEGER NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    samplePath TEXT NOT NULL DEFAULT ''
                 )"""
             )
+            // 老库补列（2026-12-09）：note=备注「这是谁」，samplePath=注册时那段录音。
+            // 没有样本路径就无法试听、也就没法辨认一个陌生名字是不是自己要找的人。
+            for (col in listOf(
+                "note" to "TEXT NOT NULL DEFAULT ''",
+                "samplePath" to "TEXT NOT NULL DEFAULT ''",
+            )) {
+                runCatching {
+                    db.execSQL("ALTER TABLE speaker ADD COLUMN ${col.first} ${col.second}")
+                }
+            }
             Log.i(TAG, "speaker 表就绪")
             true
         }.getOrElse {
@@ -100,16 +113,26 @@ object SpeakerStore {
      * **每人上限 5 条**（#7）：原来无限累积，10 天 2000 段后锚点上千，
      * 每段都要全表算余弦。超过上限就删该人最旧的一条。
      */
-    fun insert(context: Context, name: String, emb: FloatArray, isOwner: Boolean) {
+    fun insert(
+        context: Context,
+        name: String,
+        emb: FloatArray,
+        isOwner: Boolean,
+        note: String = "",
+        samplePath: String = "",
+    ) {
         runCatching {
             val db = AppDatabase.get(context).openHelper.writableDatabase
             val st = db.compileStatement(
-                "INSERT INTO speaker(name, embedding, isOwner, updatedAt) VALUES(?,?,?,?)"
+                "INSERT INTO speaker(name, embedding, isOwner, updatedAt, note, samplePath)" +
+                    " VALUES(?,?,?,?,?,?)"
             )
             st.bindString(1, name)
             st.bindBlob(2, floatsToBytes(emb))
             st.bindLong(3, if (isOwner) 1 else 0)
             st.bindLong(4, System.currentTimeMillis())
+            st.bindString(5, note)
+            st.bindString(6, samplePath)
             st.executeInsert()
             // 超出上限就删该人最旧的一条
             db.execSQL(
@@ -150,5 +173,106 @@ object SpeakerStore {
         if (b.size % 4 != 0) return null
         val bb = ByteBuffer.wrap(b)
         return FloatArray(b.size / 4) { bb.getFloat() }
+    }
+    // ---------- 角色管理（2026-12-09） ----------
+
+    /** 一个已注册角色（按 name 聚合，一人多锚点只显示一行）。 */
+    data class Role(
+        val name: String,
+        val note: String,
+        val samplePath: String,
+        val anchors: Int,
+        val isOwner: Boolean,
+        val updatedAt: Long,
+    )
+
+    /**
+     * 角色列表（按 name 聚合）。
+     *
+     * 为什么按 name 而不是按 id：一人多锚点是刻意设计（见文件头），
+     * 列表要展示的是「有哪几个人」，不是「有几条向量」。
+     * 备注与样本路径取该人最新一条非空值。
+     */
+    fun listRoles(context: Context): List<Role> {
+        // 自查补列：老库没有 note/samplePath 时，直接查会 no such column 静默返回空，
+        // 表现就是「明明注册了角色，列表却是空的」。
+        ensureTable(context)
+        val out = ArrayList<Role>()
+        runCatching {
+            AppDatabase.get(context).openHelper.readableDatabase.query(
+                """SELECT name, COUNT(*) AS n, MAX(isOwner) AS owner,
+                          MAX(updatedAt) AS ts,
+                          COALESCE(MAX(NULLIF(note,'')), '') AS note,
+                          COALESCE(MAX(NULLIF(samplePath,'')), '') AS sp
+                   FROM speaker GROUP BY name ORDER BY owner DESC, ts DESC"""
+            ).use { c ->
+                while (c.moveToNext()) {
+                    out.add(
+                        Role(
+                            name = c.getString(0) ?: continue,
+                            anchors = c.getInt(1),
+                            // 老数据的 isOwner 全是 0（早期自动注册写的），
+                            // 以名字判定更可靠：「本人」就是机主。
+                            isOwner = c.getString(0) == "本人",
+                            updatedAt = c.getLong(3),
+                            note = c.getString(4) ?: "",
+                            samplePath = c.getString(5) ?: "",
+                        )
+                    )
+                }
+            }
+        }.onFailure { Log.w(TAG, "列角色失败: ${it.message}") }
+        return out
+    }
+
+    /** 改名：该人所有锚点一起改（保证判定时不会一半旧名一半新名）。 */
+    fun rename(context: Context, from: String, to: String): Int {
+        var n = 0
+        runCatching {
+            val db = AppDatabase.get(context).openHelper.writableDatabase
+            n = db.compileStatement("UPDATE speaker SET name=?, updatedAt=? WHERE name=?")
+                .run {
+                    bindString(1, to); bindLong(2, System.currentTimeMillis()); bindString(3, from)
+                    executeUpdateDelete()
+                }
+            Log.i(TAG, "改名 $from → $to，影响 $n 条锚点")
+        }.onFailure { Log.w(TAG, "改名失败: ${it.message}") }
+        return n
+    }
+
+    /** 备注。空串 = 清空备注。 */
+    fun updateNote(context: Context, name: String, note: String): Boolean = runCatching {
+        AppDatabase.get(context).openHelper.writableDatabase.compileStatement(
+            "UPDATE speaker SET note=? WHERE name=?"
+        ).run {
+            bindString(1, note); bindString(2, name); executeUpdateDelete()
+        }
+        true
+    }.getOrElse { Log.w(TAG, "写备注失败: ${it.message}"); false }
+
+    /** 删除整人（所有锚点）。返回删掉的锚点数。 */
+    fun deleteRole(context: Context, name: String): Int {
+        var n = 0
+        runCatching {
+            n = AppDatabase.get(context).openHelper.writableDatabase
+                .delete("speaker", "name = ?", arrayOf(name))
+            Log.i(TAG, "删除角色 $name（$n 条锚点）")
+        }.onFailure { Log.w(TAG, "删除失败: ${it.message}") }
+        return n
+    }
+
+    /** 导出全部角色为 JSON（备份/迁移用，不含向量本体——向量可由样本重算）。 */
+    fun exportJson(context: Context): String {
+        val sb = StringBuilder("[")
+        listRoles(context).forEachIndexed { i, r ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"name\":\"").append(r.name.replace("\\", "\\\\").replace("\"", "\\\""))
+                .append("\",\"note\":\"").append(r.note.replace("\\", "\\\\").replace("\"", "\\\""))
+                .append("\",\"sample\":\"").append(r.samplePath.replace("\\", "\\\\").replace("\"", "\\\""))
+                .append("\",\"anchors\":").append(r.anchors)
+                .append(",\"owner\":").append(r.isOwner)
+                .append('}')
+        }
+        return sb.append(']').toString()
     }
 }

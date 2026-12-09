@@ -165,9 +165,35 @@ object VoiceprintEngine {
     }
 
     /** 追加锚点（同一人多次注册会累积多行）。 */
-    fun enroll(context: Context, name: String, emb: FloatArray, isOwner: Boolean = false) {
-        SpeakerStore.insert(context, name, emb, isOwner)
+    fun enroll(
+        context: Context,
+        name: String,
+        emb: FloatArray,
+        isOwner: Boolean = false,
+        note: String = "",
+        samplePath: String = "",
+    ) {
+        SpeakerStore.insert(context, name, emb, isOwner, note, samplePath)
     }
+
+    /** 注册录音的保存目录（filesDir 下，随 App 数据一起备份）。 */
+    fun samplesDir(context: Context): java.io.File =
+        java.io.File(context.filesDir, "voiceprints").apply { mkdirs() }
+
+    /**
+     * 把临时录音落到持久目录（2026-12-09）。
+     *
+     * 原来录完只取 embedding、wav 留在 cacheDir 随系统回收，
+     * 结果「列出一个角色却没法试听、也不知道 TR 是谁」。
+     * 现在按 `<名字>_<时间戳>.wav` 存到 filesDir/voiceprints，可回放、可备份。
+     */
+    fun persistSample(context: Context, name: String, tmp: java.io.File): String = runCatching {
+        val safe = name.replace(Regex("[\\/:*?\"<>|\\s]"), "_").take(24)
+        val dst = java.io.File(samplesDir(context), "${safe}_${System.currentTimeMillis()}.wav")
+        tmp.inputStream().use { inS -> dst.outputStream().use { out -> inS.copyTo(out) } }
+        Log.i("VoiceprintEngine", "样本已保存: ${dst.name} (${dst.length() / 1024}KB)")
+        dst.absolutePath
+    }.getOrElse { Log.w("VoiceprintEngine", "保存样本失败: ${it.message}"); "" }
 
     /** 机主锚点数（0 = 还没录，首段自动注册）。 */
     fun ownerCount(context: Context): Int = SpeakerStore.ownerCount(context)

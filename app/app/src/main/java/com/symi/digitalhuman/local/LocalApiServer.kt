@@ -19,6 +19,7 @@ import io.ktor.server.request.receiveText
 import android.util.Base64
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -519,6 +520,94 @@ object LocalApiServer {
                             put("kept", "本人")
                         }.toString(),
                         ContentType.Application.Json)
+                }
+
+                /**
+                 * GET /api/v1/voiceprint/roles
+                 * → {"roles":[{"name":"本人","note":"","anchors":1,"owner":true,"hasSample":true}]}
+                 * 2026-12-09：给外部（工作台/Agent）辨认「有哪几个人」，含备注与有无样本。
+                 */
+                get("/api/v1/voiceprint/roles") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@get
+                    }
+                    val roles = com.symi.digitalhuman.audio.SpeakerStore.listRoles(ctx)
+                    val arr = buildJsonArray {
+                        roles.forEach { r ->
+                            add(buildJsonObject {
+                                put("name", r.name)
+                                put("note", r.note)
+                                put("anchors", r.anchors)
+                                put("owner", r.isOwner)
+                                put("hasSample", r.samplePath.isNotBlank() &&
+                                    java.io.File(r.samplePath).exists())
+                            })
+                        }
+                    }
+                    call.respondText(
+                        buildJsonObject { put("roles", arr) }.toString(),
+                        ContentType.Application.Json,
+                    )
+                }
+
+                /**
+                 * GET /api/v1/voiceprint/sample/{name} → 注册时那段 wav。
+                 * 2026-12-09：`?name=TR` 就能听到这个人是谁，不用猜。
+                 */
+                get("/api/v1/voiceprint/sample/{name}") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@get
+                    }
+                    val want = call.parameters["name"].orEmpty()
+                    val role = com.symi.digitalhuman.audio.SpeakerStore.listRoles(ctx)
+                        .firstOrNull { it.name == want }
+                    val f = role?.samplePath?.let { java.io.File(it) }
+                    if (f == null || !f.exists()) {
+                        call.respondText(
+                            """{"error":"no_sample","hint":"早期注册的角色只存了特征，没有录音；重新录一次即可"}""",
+                            ContentType.Application.Json,
+                        )
+                        return@get
+                    }
+                    call.respondBytes(f.readBytes(), ContentType("audio", "wav"))
+                }
+
+                /**
+                 * GET /api/v1/voiceprint/backup → zip（角色清单 JSON + 全部样本 wav）。
+                 * 2026-12-09 用户要求「声纹一定要备份」：换机/重装前先把这一包存出来。
+                 */
+                get("/api/v1/voiceprint/backup") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@get
+                    }
+                    val dir = com.symi.digitalhuman.audio.VoiceprintEngine.samplesDir(ctx)
+                    val tmp = java.io.File(ctx.cacheDir, "voiceprint-backup-${System.currentTimeMillis()}.zip")
+                    runCatching {
+                        java.util.zip.ZipOutputStream(tmp.outputStream().buffered()).use { zos ->
+                            zos.putNextEntry(java.util.zip.ZipEntry("roles.json"))
+                            zos.write(com.symi.digitalhuman.audio.SpeakerStore.exportJson(ctx).toByteArray())
+                            zos.closeEntry()
+                            dir.listFiles()?.filter { it.isFile && it.extension == "wav" }?.forEach { wav ->
+                                zos.putNextEntry(java.util.zip.ZipEntry("samples/" + wav.name))
+                                wav.inputStream().use { it.copyTo(zos) }
+                                zos.closeEntry()
+                            }
+                        }
+                    }.onFailure {
+                        call.respondText(
+                            """{"error":"backup_failed","detail":"${it.message}"}""",
+                            ContentType.Application.Json,
+                        )
+                        return@get
+                    }
+                    call.respondBytes(tmp.readBytes(), ContentType("application", "zip"))
+                    tmp.delete()
                 }
 
                 /**

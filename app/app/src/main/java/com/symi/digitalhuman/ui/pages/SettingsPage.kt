@@ -694,18 +694,99 @@ private fun ModeOption(
  * 一旦注册进去，后面一整天的说话人识别都会按错的样本走。分步 + 可试听 + 可重录，
  * 是为了让这一步一次做对。
  */
+/**
+ * 声纹角色管理弹窗（2026-12-09）。
+ *
+ * 存在的理由：列表里出现一个陌生名字（比如 TR）时，用户既听不到它、
+ * 也不知道该不该删。这里给出「试听注册样本 + 改名 + 备注 + 删除」四件事，
+ * 把匿名簇变成「这是谁」。
+ */
+@Composable
+private fun SpeakerManageDialog(
+    role: com.symi.digitalhuman.audio.SpeakerStore.Role,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onRename: (String) -> Unit,
+    onNote: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var name by remember(role.name) { mutableStateOf(role.name) }
+    var note by remember(role.note) { mutableStateOf(role.note) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("管理「${role.name}」") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (role.samplePath.isBlank())
+                        "这条角色没有注册录音（早期版本只存了特征），没法试听。想听声音请删掉后重新录入。"
+                    else "先试听一下，确认这是谁，再改名字和备注。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Glass.TextDim,
+                )
+                if (role.samplePath.isNotBlank()) {
+                    GhostButton("试听注册样本", onClick = onPlay)
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 12) name = it },
+                    label = { Text("显示名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { if (it.length <= 40) note = it },
+                    label = { Text("备注（比如：门店小王 / 客户张总）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "改名会同时改掉这个人的全部 ${role.anchors} 段锚点；备注只影响显示，不影响识别。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Glass.TextFaint,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val n = name.trim()
+                    when {
+                        n.isNotBlank() && n != role.name -> onRename(n)
+                        note.trim() != role.note -> onNote(note.trim())
+                        else -> onDismiss()
+                    }
+                },
+            ) { Text("保存", color = Glass.Teal) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) { Text("删除", color = Glass.Red) }
+                TextButton(onClick = onDismiss) { Text("取消", color = Glass.TextDim) }
+            }
+        },
+        containerColor = Glass.Surface1,
+        titleContentColor = Glass.Text,
+        textContentColor = Glass.TextDim,
+    )
+}
+
 @Composable
 private fun VoiceprintCard(vm: AppViewModel) {
     val speakers by vm.speakers.collectAsStateWithLifecycle()
     val pending by vm.pendingEnrolls.collectAsStateWithLifecycle()
     val speakerMsg by vm.speakerMessage.collectAsStateWithLifecycle()
+    val roles by vm.roles.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
+    // 管理弹窗：点某一行进入，可试听 / 改名 / 写备注 / 删除
+    var managing by remember { mutableStateOf<com.symi.digitalhuman.audio.SpeakerStore.Role?>(null) }
     // ⚠️ 2026-12-04：删除声纹角色原来是一个裸「删除」文字，点一下直接删，不可逆。
     // Mac 端同一操作本来就有 confirmationDialog（SpeakersView.swift），两端不一致。
     var pendingDelete by remember { mutableStateOf<String?>(null) }
 
     // 进页面拉一次：角色列表 + 本地待补交队列
-    LaunchedEffect(Unit) { vm.refreshSpeakers(); vm.refreshPendingEnrolls() }
+    LaunchedEffect(Unit) { vm.refreshSpeakers(); vm.refreshRoles(); vm.refreshPendingEnrolls() }
     LaunchedEffect(speakerMsg) {
         if (speakerMsg != null) {
             kotlinx.coroutines.delay(2500)
@@ -727,16 +808,20 @@ private fun VoiceprintCard(vm: AppViewModel) {
                 + "同事注册后日报直接显示姓名，不再出现甲乙丙丁。",
         )
 
-        if (speakers.isNotEmpty()) {
+        // 2026-12-09：列表改成「以人为主」的一行——名字 + 备注 + 锚点数 + 管理入口。
+        // 原来只有一个名字和「删除」，用户看到陌生的 TR 既不知道是谁、也没法试听。
+        val shown = if (roles.isNotEmpty()) roles.map { it.name to it } else speakers.map { it to null }
+        if (shown.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                speakers.forEach { n ->
+                shown.forEach { (n, role) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Glass.Surface2)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .clickable { role?.let { managing = it } }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -746,21 +831,40 @@ private fun VoiceprintCard(vm: AppViewModel) {
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                n,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Glass.Text,
+                            )
+                            val sub = buildString {
+                                if (role != null) append("${role.anchors} 段锚点")
+                                if (role != null && role.note.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(role.note)
+                                }
+                                if (role != null && role.samplePath.isBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("无样本可试听")
+                                }
+                            }
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.TextDim,
+                                )
+                            }
+                        }
                         Text(
-                            n,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Glass.Text,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // ⚠️ 2026-12-04：原来 padding 8/4 + labelLarge 行高 → 触控高度只有 28dp
-                        // （M3 最小 48dp），而且点一下就直接删。现在补到 48dp 并走二次确认。
-                        Text(
-                            "删除",
+                            if (role == null) "删除" else "管理",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Glass.Red,
+                            color = if (role == null) Glass.Red else Glass.Teal,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { pendingDelete = n }
+                                .clickable {
+                                    if (role == null) pendingDelete = n else managing = role
+                                }
                                 .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                                 .wrapContentHeight(Alignment.CenterVertically),
@@ -805,6 +909,22 @@ private fun VoiceprintCard(vm: AppViewModel) {
             onClick = { showAdd = true },
             accent = Glass.Teal,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    // 管理弹窗：试听 / 改名 / 备注 / 删除
+    managing?.let { role ->
+        SpeakerManageDialog(
+            role = role,
+            onDismiss = { managing = null },
+            onPlay = { vm.playSpeakerSample(role.samplePath) },
+            onRename = { newName ->
+                vm.renameSpeaker(role.name, newName) { ok -> if (ok) managing = null }
+            },
+            onNote = { note ->
+                vm.noteSpeaker(role.name, note) { ok -> if (ok) managing = null }
+            },
+            onDelete = { pendingDelete = role.name; managing = null },
         )
     }
 
