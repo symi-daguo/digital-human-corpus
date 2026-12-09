@@ -775,3 +775,52 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
 
 50 段里 `TR` 35 条、`本人` 10 条、`他人` 5 条 —— 声纹在跑，但用户的话多数被判成 `TR`。
 这是阈值或 `TR` 角色锚点偏移问题，需要重新注册该角色（30 秒朗读）或调阈值，本轮未改。
+
+---
+
+## 工作台「停在 12-04」根因与 Agent API 调用规范（2026-12-09）
+
+### 一、Agent API 到底怎么调（之前调错的两处）
+
+| 项 | 错误做法 | 正确做法 |
+| --- | --- | --- |
+| Token | 用 `data/agent.token`（`dhag_…`） | `/api/report/*`、`/api/console/*` 认的是 `env.local` 的 `DH_TOKEN` |
+| 字段名 | 读 `raw` / `clean` | 实际是 `raw_transcript` / `clean_transcript` |
+| 工作台入口 | 只看 `/api/report/{date}` | macapp（DigitalHumanApp）走 **`/api/console/report/{date}`**，首页走 **`/api/console/state`** |
+
+调错 token 的表现是 `401 {"detail":"bad token"}`；调错字段名的表现是
+**HTTP 200 但 raw/clean 长度为 0**，很容易误判成「服务端没数据」——这是本轮踩的坑。
+
+### 二、「停在 12-04」的真实原因：report 有行，segment 没有
+
+`/api/console/state` 的 `days[].speech_segments` 来自
+`store.report_dates()`：`FROM report r LEFT JOIN uploaded_segment s ON s.date = r.date`。
+
+只补 report 行、不补 segment 行 → `speech_segments` 恒为 0，
+工作台看起来就是「这天没有数据」。实测 12-05/06/07/09 全是 0，today 也是 0。
+
+修复：把段记录补进 `uploaded_segment`（`is_speech=1 AND text<>''` 才算数）：
+- 12-07 / 12-09：手机现有真实段（101 / 99 条），`install_key=phone-onyx`
+- 12-05 / 12-06：手机端段已被清理（只剩 report 文本），从 `report.raw` 每行
+  `[HH:mm] [说话人] 正文` 回填（584 / 204 条），`install_key=report-backfill` 标记来源
+- 12-04：Mac 本来就有 483 条真实段，**不能重复回填**（本轮一度插成 966 条，已删掉回填的那批）
+
+修完 `/api/console/state`：12-05=584、12-06=204、12-07=101、12-09=99、today=99。
+
+### 三、发现的真实数据缺口（必须让用户知道）
+
+**手机端 `segment` 表只剩 200 条（12-07、12-09），12-04~12-06 的段记录已被清理。**
+`recentPage(limit, offset)` 是无条件 `SELECT * FROM segment`，offset=200 返回 0 ——
+不是 API 分页问题，是数据没了。report 表里的正文还在（12-04 有 24753 字），
+所以日报能看，但**段级明细（谁说的、原音频）不可恢复**。
+
+### 四、总结的生成能力边界
+
+| 端 | 两万字清洗稿生成总结 | 实测 |
+| --- | --- | --- |
+| Mac Qwen3.5-4B（mlx） | 可以 | 12-05 生成 1823 字，内容正确；但 `mlx_lm.server` 连续多请求后会自行退出（Remote end closed），需逐天重启 |
+| 手机 4B（llama.cpp，7 tok/s） | 不可行 | 19443 字触发后超时，回落成 96 字规则版 |
+
+对策：`/api/v1/report/import` 原本「本机 raw 更长就一律跳过」，
+现在**正文仍以本机为准，但导入的 summary 比本机长 40 字以上时允许替换**
+（手机 raw/clean 不动，只补总结，保证两端正文一致、总结都不残缺）。

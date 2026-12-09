@@ -305,6 +305,26 @@ object LocalApiServer {
                     val raw = field("raw")
                     // 不覆盖本机已有的日报：本机数据总是比 Mac 回填的更权威。
                     if (existing != null && existing.ready && existing.rawTranscript.length >= raw.length) {
+                        // 2026-12-09：**正文**仍以本机为准，但「总结」允许用更好的替换。
+                        // 手机 1B/4B 处理两万字清洗稿会超时、只剩规则版（实测 96 字），
+                        // 而 Mac 的 Qwen 能生成 1800+ 字正常总结。raw/clean 不动，只补 summary，
+                        // 保证两端看到的正文一致、总结都不残缺。
+                        val betterSummary = field("summary")
+                        if (betterSummary.length > existing.summary.length + 40) {
+                            val patched = existing.copy(
+                                summary = betterSummary,
+                                summaryCards = field("summary_cards"),
+                                generatedAt = System.currentTimeMillis(),
+                            )
+                            val ok = runCatching {
+                                com.symi.digitalhuman.data.AppDatabase.get(ctx).reportDao().upsert(patched)
+                            }.isSuccess
+                            call.respondText(
+                                if (ok) """{"ok":true,"date":"$date","updated":"summary","len":${betterSummary.length}}"""
+                                else """{"ok":false,"error":"db_error"}""",
+                                ContentType.Application.Json)
+                            return@post
+                        }
                         call.respondText(
                             """{"ok":true,"date":"$date","skipped":"local_newer"}""",
                             ContentType.Application.Json)
@@ -1055,9 +1075,13 @@ object LocalApiServer {
         val segs = db.segmentDao().textOfDay(dayStart, dayStart + 24L * 3600 * 1000)
         android.util.Log.i("ReportRefresh", "textOfDay 返回 ${segs.size} 段（dayStart=$dayStart）")
         if (segs.isEmpty()) return
-        val raw = segs.joinToString("\n") { reportLine(it, it.text) }
+        // 2026-12-09：段边界抖动去重。Silero VAD 偶尔把同一句切两次
+        // （实测 startOffsetMs 只差 10ms、正文完全相同），日报里会同一句连写两遍。
+        // 只影响**日报拼接**，源段全部保留 —— 用户要求「不删数据」。
+        val deduped = dedupeAdjacent(segs)
+        val raw = deduped.joinToString("\n") { reportLine(it, it.text) }
         // 清洗稿：有 cleaned 用 cleaned，没有就先用 text 占位（保证两栏都有东西）
-        val clean = segs.joinToString("\n") { reportLine(it, it.cleaned.ifBlank { it.text }) }
+        val clean = deduped.joinToString("\n") { reportLine(it, it.cleaned.ifBlank { it.text }) }
         // 只更新文本两栏，绝不碰 summary/summaryCards（2026-12-01）
         // 规则版总结（2026-12-01）：不依赖 LLM，按小时聚合清洗稿。
         // 好处：日报页和 Agent 立刻能拿到结构化总结，不用等 4B 跑 3 分钟；
@@ -1458,6 +1482,27 @@ object LocalApiServer {
      * 本机模式没有声纹引擎（`speakerLabel` 恒空），统一标「本人」——
      * 会话 #N 里只可能有一个说话人（用户自己），标「本人」是准确的。
      */
+    /**
+     * 去掉「同一句被 VAD 切两次」的相邻重复段（2026-12-09）。
+     *
+     * 判据：正文完全相同（trim 后）且起始时间相差 < 1s。
+     * 只用于日报拼接，**不删库**；相邻才算，隔很远说了同样的话仍然保留。
+     */
+    private fun dedupeAdjacent(
+        segs: List<com.symi.digitalhuman.data.Segment>,
+    ): List<com.symi.digitalhuman.data.Segment> {
+        if (segs.size < 2) return segs
+        val out = ArrayList<com.symi.digitalhuman.data.Segment>(segs.size)
+        for (s in segs) {
+            val prev = out.lastOrNull()
+            val same = prev != null &&
+                prev.text.trim() == s.text.trim() &&
+                kotlin.math.abs(s.startOffsetMs - prev.startOffsetMs) < 1000L
+            if (!same) out.add(s)
+        }
+        return out
+    }
+
     private fun reportLine(seg: com.symi.digitalhuman.data.Segment, body: String): String {
         val who = seg.speakerLabel.ifBlank { "本人" }
         return "[${segTime(seg.startOffsetMs)}] [$who] $body"
