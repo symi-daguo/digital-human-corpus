@@ -816,17 +816,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // 本机模式：删本地 speaker 表（2026-12-02）
             if (settings.value.mode == com.symi.digitalhuman.data.RunMode.LOCAL) {
-                runCatching {
-                    val db = com.symi.digitalhuman.data.AppDatabase.get(getApplication())
-                        .openHelper.writableDatabase
-                    db.delete("speaker", "name = ?", arrayOf(name))
-                }
+                val n = runCatching {
+                    com.symi.digitalhuman.audio.SpeakerStore.deleteRole(getApplication(), name)
+                }.getOrDefault(0)
+                // 2026-12-09 修「删不掉」：原来只 refreshSpeakers，
+                // 而列表优先渲染 roles —— roles 不刷新 → 界面一直显示已删的角色，
+                // 用户以为没删掉，反复点。两个都必须刷。
                 refreshSpeakers()
+                refreshRoles()
+                _speakerMessage.value =
+                    if (n > 0) "已删除角色「$name」（$n 条锚点）" else "「$name」已不存在"
                 return@launch
             }
             val (ok, msg) = MacClient(settings.value).deleteSpeaker(name)
             _speakerMessage.value = if (ok) "已删除角色「$name」" else "删除失败：$msg"
-            if (ok) refreshSpeakers()
+            if (ok) { refreshSpeakers(); refreshRoles() }
+        }
+    }
+
+    /**
+     * 把某个角色的锚点并入另一个角色（2026-12-09）。
+     *
+     * 场景：自动聚类可能把一个声音拆成两簇（「本人」和「TR」其实都是机主），
+     * 或者同事换了名字。合并后只留一个名字，判定不再两头摇摆。
+     * 源角色删掉，其锚点全部改挂到目标角色名下。
+     */
+    fun mergeSpeaker(from: String, into: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val n = if (settings.value.mode == com.symi.digitalhuman.data.RunMode.LOCAL) {
+                com.symi.digitalhuman.audio.SpeakerStore.mergeInto(getApplication(), from, into)
+            } else {
+                _speakerMessage.value = "局域网模式下请在 Mac 工作台管理声纹角色"
+                0
+            }
+            _speakerMessage.value = if (n > 0)
+                "已把「$from」的 $n 条锚点并入「$into」"
+            else "合并失败（源角色不存在）"
+            refreshSpeakers(); refreshRoles()
+            withContext(kotlinx.coroutines.Dispatchers.Main) { done(n > 0) }
         }
     }
 

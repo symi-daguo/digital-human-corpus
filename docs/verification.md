@@ -861,3 +861,18 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
 升级后 `roles` 能列出「本人」「TR」，但两者 `hasSample=false`——它们是旧版注册的，
 只有向量没有录音，**听不到、只能删掉重录**。管理弹窗对这种情况会直接说明原因，
 不会给一个点了没反应的播放按钮。
+
+### 声纹「删不掉」的真相（2026-12-09，v0.0.12）
+
+用户反馈删不掉 TR。实测 `/voiceprint/roles` 已经只剩「本人」——**数据库早删掉了**，
+问题在界面：`deleteSpeaker()` 只调 `refreshSpeakers()`，而列表优先渲染 `roles`，
+`roles` 没刷新 → 已删的角色一直显示，用户以为没删掉、反复点。
+
+修：删除后 `refreshSpeakers()` + `refreshRoles()` 都刷，并回一条「已删除 N 条锚点」。
+
+另外补了两个能力：
+
+| 能力 | 说明 |
+| --- | --- |
+| 并入「本人」 | 管理弹窗里对非本人角色提供。自动聚类把同一个声音拆成两簇时，合并比删掉重录省事，也不丢已积累的锚点（`SpeakerStore.mergeInto`，合并后按 5 条上限裁剪） |
+| ALTER 静默 | 老库补 `note`/`samplePath` 列时原来每启动一次就打一条 `duplicate column name` 错误日志；改成先读 `PRAGMA table_info` 再按缺列补，日志归零 |

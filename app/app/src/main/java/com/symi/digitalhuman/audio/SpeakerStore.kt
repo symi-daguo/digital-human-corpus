@@ -49,12 +49,19 @@ object SpeakerStore {
             )
             // 老库补列（2026-12-09）：note=备注「这是谁」，samplePath=注册时那段录音。
             // 没有样本路径就无法试听、也就没法辨认一个陌生名字是不是自己要找的人。
+            val cols: Set<String> = runCatching {
+                val set = HashSet<String>()
+                db.query("PRAGMA table_info(speaker)").use { c ->
+                    while (c.moveToNext()) c.getString(1)?.let { set.add(it) }
+                }
+                set
+            }.getOrDefault(emptySet<String>())
             for (col in listOf(
                 "note" to "TEXT NOT NULL DEFAULT ''",
                 "samplePath" to "TEXT NOT NULL DEFAULT ''",
             )) {
-                runCatching {
-                    db.execSQL("ALTER TABLE speaker ADD COLUMN ${col.first} ${col.second}")
+                if (col.first !in cols) {
+                    runCatching { db.execSQL("ALTER TABLE speaker ADD COLUMN ${col.first} ${col.second}") }
                 }
             }
             Log.i(TAG, "speaker 表就绪")
@@ -249,6 +256,35 @@ object SpeakerStore {
         }
         true
     }.getOrElse { Log.w(TAG, "写备注失败: ${it.message}"); false }
+
+    /**
+     * 把 from 的全部锚点改挂到 into 名下（2026-12-09）。
+     *
+     * 用途：自动聚类把同一个声音拆成两簇（如「本人」+「TR」其实是同一个人），
+     * 合并后只留一个名字，避免判定在两簇之间摇摆。
+     * 目标不存在时直接改名，相当于「重命名并吸收」。
+     */
+    fun mergeInto(context: Context, from: String, into: String): Int {
+        if (from == into) return 0
+        var n = 0
+        runCatching {
+            val db = AppDatabase.get(context).openHelper.writableDatabase
+            n = db.compileStatement("UPDATE speaker SET name=?, updatedAt=? WHERE name=?")
+                .run {
+                    bindString(1, into); bindLong(2, System.currentTimeMillis()); bindString(3, from)
+                    executeUpdateDelete()
+                }
+            // 合并后同一人锚点可能超过上限，按上限裁剪
+            db.execSQL(
+                """DELETE FROM speaker WHERE name = ? AND id NOT IN (
+                       SELECT id FROM speaker WHERE name = ? ORDER BY updatedAt DESC LIMIT ?
+                   )""",
+                arrayOf<Any>(into, into, MAX_ANCHORS_PER_NAME),
+            )
+            Log.i(TAG, "合并 $from → $into，$n 条锚点改挂")
+        }.onFailure { Log.w(TAG, "合并失败: ${it.message}") }
+        return n
+    }
 
     /** 删除整人（所有锚点）。返回删掉的锚点数。 */
     fun deleteRole(context: Context, name: String): Int {

@@ -709,6 +709,7 @@ private fun SpeakerManageDialog(
     onRename: (String) -> Unit,
     onNote: (String) -> Unit,
     onDelete: () -> Unit,
+    onMerge: () -> Unit,
 ) {
     var name by remember(role.name) { mutableStateOf(role.name) }
     var note by remember(role.note) { mutableStateOf(role.note) }
@@ -726,6 +727,16 @@ private fun SpeakerManageDialog(
                 )
                 if (role.samplePath.isNotBlank()) {
                     GhostButton("试听注册样本", onClick = onPlay)
+                }
+                // 2026-12-09：自动聚类可能把同一个声音拆成两簇（比如「TR」其实还是机主），
+                // 合并比「删掉重录」省事，也不会丢掉已积累的锚点。
+                if (!role.isOwner) {
+                    GhostButton("并入「本人」", onClick = onMerge)
+                    Text(
+                        "如果试听后发现这就是你自己，直接并入本人即可，不用重录。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Glass.TextFaint,
+                    )
                 }
                 OutlinedTextField(
                     value = name,
@@ -928,6 +939,7 @@ private fun VoiceprintCard(vm: AppViewModel) {
                 vm.noteSpeaker(role.name, note) { ok -> if (ok) managing = null }
             },
             onDelete = { pendingDelete = role.name; managing = null },
+            onMerge = { vm.mergeSpeaker(role.name, SELF_LABEL) { managing = null } },
         )
     }
 
