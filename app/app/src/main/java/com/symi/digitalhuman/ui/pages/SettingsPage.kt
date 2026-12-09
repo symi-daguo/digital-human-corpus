@@ -910,6 +910,9 @@ private fun VoiceprintCard(vm: AppViewModel) {
             accent = Glass.Teal,
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(8.dp))
+        // 用户要求「声纹一定要备份」：给一个不用记命令的入口
+        GhostButton("备份声纹到 Download", onClick = { vm.exportVoiceprintBackup() })
     }
 
     // 管理弹窗：试听 / 改名 / 备注 / 删除

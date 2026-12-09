@@ -830,6 +830,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 导出声纹备份到手机公共目录（2026-12-09 用户要求「声纹一定要备份」）。
+     *
+     * 写到 Download/DigitalHuman/ 下：换机或重装前先存一份，
+     * 里面有 roles.json（名字/备注/锚点数）+ 每个人的注册 wav。
+     */
+    fun exportVoiceprintBackup() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val res = runCatching {
+                val ctx = getApplication<Application>()
+                val dir = com.symi.digitalhuman.audio.VoiceprintEngine.samplesDir(ctx)
+                val outDir = java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS,
+                    ),
+                    "DigitalHuman",
+                ).apply { mkdirs() }
+                val zip = java.io.File(outDir, "voiceprints_${System.currentTimeMillis()}.zip")
+                java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+                    zos.putNextEntry(java.util.zip.ZipEntry("roles.json"))
+                    zos.write(com.symi.digitalhuman.audio.SpeakerStore.exportJson(ctx).toByteArray())
+                    zos.closeEntry()
+                    dir.listFiles()?.filter { it.isFile && it.extension == "wav" }?.forEach { wav ->
+                        zos.putNextEntry(java.util.zip.ZipEntry("samples/" + wav.name))
+                        wav.inputStream().use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+                zip
+            }
+            _speakerMessage.value = res.fold(
+                { "已备份到 Download/DigitalHuman/${it.name}（${it.length() / 1024}KB）" },
+                { "备份失败：${it.message}" },
+            )
+        }
+    }
+
     fun clearSpeakerMessage() { _speakerMessage.value = null }
 
     // ---------- 行业词表：决定转写热词与文本纠偏用的术语表 ----------
