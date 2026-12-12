@@ -1,6 +1,6 @@
 [package]
 name = "digital-human-desktop"
-version = "0.0.12"
+version = "0.0.13"
 description = "数字人服务（跨平台控制台）"
 authors = ["symi"]
 edition = "2021"

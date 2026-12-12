@@ -523,6 +523,131 @@ object LocalApiServer {
                 }
 
                 /**
+                 * GET /api/v1/sync/status —— 同步链路一次看清（2026-12-12）。
+                 *
+                 * 排查「手机和 Mac 不同步」时以前要逐层试：设置 → ping → 端口 →
+                 * 端点选择 → 待传段 → WorkManager。这里一次给出，避免再绕。
+                 */
+                get("/api/v1/sync/status") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@get
+                    }
+                    val st = com.symi.digitalhuman.data.SettingsStore(ctx).current()
+                    val ep = com.symi.digitalhuman.sync.Endpoints.pick(st)
+                    val reachable = com.symi.digitalhuman.sync.MacClient(st).checkReachable()
+                    val pending = runCatching {
+                        com.symi.digitalhuman.data.AppDatabase.get(ctx).segmentDao().pending().size
+                    }.getOrDefault(-1)
+                    val myIp = runCatching {
+                        java.net.NetworkInterface.getNetworkInterfaces().toList()
+                            .flatMap { it.inetAddresses.toList() }
+                            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
+                            ?.hostAddress ?: ""
+                    }.getOrDefault("")
+                    call.respondText(
+                        buildJsonObject {
+                            put("mode", st.mode)
+                            put("configured", st.macIp + ":" + st.macPort)
+                            put("phoneIp", myIp)
+                            put("misconfigured", st.macIp.trim() == myIp)
+                            put("activeEndpoint", ep.host + ":" + ep.port)
+                            put("viaRelay", ep.viaRelay)
+                            put("reachable", reachable.first)
+                            put("why", reachable.second)
+                            put("pendingSegments", pending)
+                            put("realtimeUpload", st.realtimeUpload)
+                            put("intervalMin", st.realtimeIntervalMin)
+                            put("uploadOnMetered", st.uploadOnMetered)
+                        }.toString(),
+                        ContentType.Application.Json,
+                    )
+                }
+
+                /**
+                 * POST /api/v1/settings —— 本地诊断/修复用（2026-12-12）。
+                 *
+                 * 场景：手机配的 macIp/macPort 错了（实测 192.168.2.28:8088，
+                 * 正确的是 192.168.2.27:8766），checkReachable 永远失败，
+                 * 上传 worker 无限 retry，界面看起来「完全不同步」。
+                 * 走 UI 改容易点错，这里给一个 Agent/ADB 可直接调的通道。
+                 *
+                 * 支持字段：macIp / macPort / token / realtimeUpload / realtimeIntervalMin /
+                 * uploadOnMetered。只改传进来的字段，其余不动。
+                 */
+                post("/api/v1/settings") {
+                    val ctx = appCtx
+                    if (ctx == null) {
+                        call.respondText("""{"error":"not_ready"}""", ContentType.Application.Json)
+                        return@post
+                    }
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching {
+                        kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                            .parseToJsonElement(body) as kotlinx.serialization.json.JsonObject
+                    }.getOrNull()
+                    fun fld(name: String): String? = obj?.get(name)
+                        ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content
+                    val ip = fld("macIp")?.takeIf { it.isNotBlank() }
+                    val port = fld("macPort")?.toIntOrNull()
+                    val token = fld("token")
+                    val rt = fld("realtimeUpload")?.toBooleanStrictOrNull()
+                    val interval = fld("realtimeIntervalMin")?.toIntOrNull()
+                    val metered = fld("uploadOnMetered")?.toBooleanStrictOrNull()
+                    if (ip == null && port == null && token == null &&
+                        rt == null && interval == null && metered == null
+                    ) {
+                        call.respondText(
+                            """{"error":"no_fields"}""", ContentType.Application.Json)
+                        return@post
+                    }
+                    runCatching {
+                        com.symi.digitalhuman.data.SettingsStore(ctx).update(
+                            macIp = ip, macPort = port, token = token,
+                            realtimeUpload = rt, realtimeIntervalMin = interval,
+                            uploadOnMetered = metered,
+                        )
+                    }.onFailure {
+                        call.respondText(
+                            """{"error":"save_failed","detail":"${it.message}"}""",
+                            ContentType.Application.Json)
+                        return@post
+                    }
+                    // 设置变了要重排上传周期，否则新间隔不生效
+                    val cur = com.symi.digitalhuman.data.SettingsStore(ctx).current()
+                    // 端点选择缓存了 60 秒，不清就会继续用改之前的旧判断
+                    com.symi.digitalhuman.sync.Endpoints.invalidate()
+                    com.symi.digitalhuman.worker.WorkScheduler.scheduleAll(
+                        ctx, cur.processMinuteOfDay, cur.realtimeUpload,
+                        cur.realtimeIntervalMin, cur.uploadOnMetered,
+                    )
+                    // 手机自己的 WiFi IP 常被误填成 Mac 地址（本机实测：
+                    // 192.168.2.28 是手机，Mac 是 192.168.2.27）。给个明确警告。
+                    val myIp = runCatching {
+                        java.net.NetworkInterface.getNetworkInterfaces().toList()
+                            .flatMap { it.inetAddresses.toList() }
+                            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
+                            ?.hostAddress ?: ""
+                    }.getOrDefault("")
+                    val warn = if (myIp.isNotBlank() && cur.macIp.trim() == myIp)
+                        "macIp 是手机自己的 IP，必须填 Mac 的局域网 IP"
+                    else ""
+                    call.respondText(
+                        buildJsonObject {
+                            put("ok", true)
+                            put("macIp", cur.macIp)
+                            put("macPort", cur.macPort)
+                            put("realtimeUpload", cur.realtimeUpload)
+                            put("interval", cur.realtimeIntervalMin)
+                            put("phoneIp", myIp)
+                            put("warning", warn)
+                        }.toString(),
+                        ContentType.Application.Json,
+                    )
+                }
+
+                /**
                  * GET /api/v1/voiceprint/roles
                  * → {"roles":[{"name":"本人","note":"","anchors":1,"owner":true,"hasSample":true}]}
                  * 2026-12-09：给外部（工作台/Agent）辨认「有哪几个人」，含备注与有无样本。

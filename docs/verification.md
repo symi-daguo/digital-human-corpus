@@ -876,3 +876,49 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
 | --- | --- |
 | 并入「本人」 | 管理弹窗里对非本人角色提供。自动聚类把同一个声音拆成两簇时，合并比删掉重录省事，也不丢已积累的锚点（`SpeakerStore.mergeInto`，合并后按 5 条上限裁剪） |
 | ALTER 静默 | 老库补 `note`/`samplePath` 列时原来每启动一次就打一条 `duplicate column name` 错误日志；改成先读 `PRAGMA table_info` 再按缺列补，日志归零 |
+
+---
+
+## 手机 ↔ Mac 不同步的完整排查（2026-12-12，v0.0.14）
+
+用户反馈：「手机跟 Mac 没有实时同步，Mac 上部署着项目，手机端没把数据传上去。」
+
+### 三层根因（逐层剥开）
+
+| 层 | 现象 | 根因 |
+| --- | --- | --- |
+| 1. 配置 | `mac_ip=192.168.2.28`、`mac_port=8088` | **192.168.2.28 是手机自己的 WiFi IP**（实测 `ip addr wlan0`），Mac 实际是 `192.168.2.27`；8088 是另一套 nginx，数字人服务是 8766。文档 12-09 已记过这个错误，但配置又回退了。 |
+| 2. 端点选择 | Worker 日志：`上传跳过：连不上 124.223.36.65:39999（外网中转）` | `Endpoints.pick()` 的局域网 TCP probing 失败就切 relay。`Endpoints.cached` 有 60 秒缓存，改完配置立刻触发仍用旧判断；实测等满 60 秒才切回局域网。 |
+| 3. 模式 | 用户以为 LOCAL 模式不上传 | 实测**不是**：`WorkScheduler.scheduleAll` 和 `DailyUploadWorker.doWork` 都不看 mode，只看 `checkReachable()`。LOCAL 照样上传。 |
+
+修完配置 + 等缓存过期后，Worker `SUCCESS`，Mac `uploaded_segment` 当日新增 9 段，链路打通。
+
+### 同步交互逻辑（回答「每天定时一次还是怎样」）
+
+**不是单一每日同步，是四层叠加**：
+
+| 触发 | 频率 | 走哪条 | 作用 |
+| --- | --- | --- | --- |
+| `uploadAfterCapture` | 新段落盘立即（KEEP 去重） | `daily_upload_now` | 说完话约 1 分钟内更新日报 |
+| `NAME_INCREMENTAL` 周期 | 默认 15 分钟（可配 15/30/60，弹性窗 5 分钟） | 增量上传 | 兜底：漏掉即时触发的段 |
+| `uploadOnReconnect` | GuardService 检测到局域网 TCP 上升沿 | `daily_upload_now` | Mac 关机一夜后开机，立刻补传，不等退避 |
+| `NAME`（每日） | `processMinuteOfDay` 指定时刻，24h | 终稿 | 跑 LLM 生成日终总结 |
+
+网络约束：`uploadOnMetered=true → CONNECTED`（WiFi+蜂窝都传），false → UNMETERED（只 WiFi）。
+退避 LINEAR 15s（不是默认 EXPONENTIAL 到 5 小时），避免 Mac 关机期间退避悬崖。
+
+### 这次新增
+
+| 能力 | 说明 |
+| --- | --- |
+| `POST /api/v1/settings` | Agent/ADB 直接改 macIp/macPort/token/上传开关，不再靠 UI 点击 |
+| `GET /api/v1/sync/status` | 一次看清 mode、配置、手机 IP、是否误配成自己、生效端点、是否走中转、连通性、待传段数、定时参数 |
+| `Endpoints.invalidate()` | 保存设置时清 60 秒缓存，改完立即生效 |
+| 误配警告 | 若 `macIp == 手机自身 WiFi IP` 直接返回 warning |
+
+修完实测 status：
+```json
+{"mode":"LOCAL","configured":"192.168.2.27:8766","phoneIp":"192.168.2.28",
+ "misconfigured":false,"activeEndpoint":"192.168.2.27:8766","viaRelay":false,
+ "reachable":true,"pendingSegments":0,"realtimeUpload":true,"intervalMin":15}
+```
