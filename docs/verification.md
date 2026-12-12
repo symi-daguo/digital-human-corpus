@@ -922,3 +922,34 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
  "misconfigured":false,"activeEndpoint":"<Mac局域网IP>:8766","viaRelay":false,
  "reachable":true,"pendingSegments":0,"realtimeUpload":true,"intervalMin":15}
 ```
+
+## 12-12 补同步与「段到了日报没更新」的真相
+
+用户反馈 Mac 工作台仍停在 9 号。实测：
+
+| 表 | 查到的状态 |
+| --- | --- |
+| `uploaded_segment` | 已有 12-12 的段（上传链路正常） |
+| `report` | 最新只到 12-09（工作台读这张表，所以界面停在 9 号） |
+
+**根因不是上传失败，是服务端处理窗口**：`DH_AGG_WINDOWS=13:00,17:45`，
+`DH_AGG_BATCH_MIN=30`。窗口外 `/api/done` 只落库不跑管线（`pipeline.py` 返回 `deferred`），
+段存进 `uploaded_segment` 但不会生成/更新 report。手机端 `notifyUploadDone` 拿到
+`in_window=false` 就不再等待报告。所以"段同步了、日报没变"是**设计行为**：
+等 13:00/17:45 窗口或 17:45 终稿任务跑完才会生成日报。
+
+> 想要"上传即处理"的实时模式：把 `DH_AGG_WINDOWS` 留空且 `DH_AGG_BATCH_MIN=0`
+> （见 `config.py:510`）。代价是每次上传都跑 ASR+聚类+LLM，CPU/内存占用高。
+> 当前维持两段式窗口（省电），但因此窗口外不会即时看到日报——这是预期。
+
+**本次补齐**（先备份库再操作）：
+- `report`：写入 12-10/11/12 的 raw/clean（从手机拉取）；12-12 另接收了手机一次完整同步
+- `uploaded_segment`：12-11/12 从手机真实段补 338+262 条；12-10 手机段已被保留期清理，从 report.raw 逐行回填 597 条（`report-backfill` 标记）
+- `summary`：12-10/11/12 用本机 Qwen 生成 LLM 总结（7396 / 5969 / 3329 字，各 6 张卡片），替代原来几十字的规则版；生成完同步回手机（12-10/11 因本机 raw 更长按现有规则保留本机正文，只 Mac 侧为增强总结）
+
+**最终验证**（Agent API + sqlite）：
+```
+console/state days: ...12-10=597段, 12-11=338段, 12-12=313段, today=12-12
+console/report: 12-10 raw34472/sum7396/cards6; 12-11 raw30610/sum5969/cards6; 12-12 raw15665/sum3329/cards6
+PRAGMA integrity_check = ok
+```
