@@ -568,8 +568,8 @@ object LocalApiServer {
                 /**
                  * POST /api/v1/settings —— 本地诊断/修复用（2026-12-12）。
                  *
-                 * 场景：手机配的 macIp/macPort 错了（实测 192.168.2.28:8088，
-                 * 正确的是 192.168.2.27:8766），checkReachable 永远失败，
+                 * 场景：手机配的 macIp/macPort 错了（实测把手机自己的 IP 配成了 Mac 地址、端口也错，
+                 * 正确的是 Mac 局域网 IP + 服务端口），checkReachable 永远失败，
                  * 上传 worker 无限 retry，界面看起来「完全不同步」。
                  * 走 UI 改容易点错，这里给一个 Agent/ADB 可直接调的通道。
                  *
@@ -623,7 +623,7 @@ object LocalApiServer {
                         cur.realtimeIntervalMin, cur.uploadOnMetered,
                     )
                     // 手机自己的 WiFi IP 常被误填成 Mac 地址（本机实测：
-                    // 192.168.2.28 是手机，Mac 是 192.168.2.27）。给个明确警告。
+                    // 曾实测把手机自己的 IP 当成 Mac 地址）。给个明确警告。
                     val myIp = runCatching {
                         java.net.NetworkInterface.getNetworkInterfaces().toList()
                             .flatMap { it.inetAddresses.toList() }

@@ -887,8 +887,8 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
 
 | 层 | 现象 | 根因 |
 | --- | --- | --- |
-| 1. 配置 | `mac_ip=192.168.2.28`、`mac_port=8088` | **192.168.2.28 是手机自己的 WiFi IP**（实测 `ip addr wlan0`），Mac 实际是 `192.168.2.27`；8088 是另一套 nginx，数字人服务是 8766。文档 12-09 已记过这个错误，但配置又回退了。 |
-| 2. 端点选择 | Worker 日志：`上传跳过：连不上 124.223.36.65:39999（外网中转）` | `Endpoints.pick()` 的局域网 TCP probing 失败就切 relay。`Endpoints.cached` 有 60 秒缓存，改完配置立刻触发仍用旧判断；实测等满 60 秒才切回局域网。 |
+| 1. 配置 | `mac_ip=<手机IP>`、`mac_port=8088` | **<手机IP> 是手机自己的 WiFi IP**（实测 `ip addr wlan0`），Mac 实际是 `<Mac局域网IP>`；8088 是另一套 nginx，数字人服务是 8766。文档 12-09 已记过这个错误，但配置又回退了。 |
+| 2. 端点选择 | Worker 日志：`上传跳过：连不上 <中转地址>（外网中转）` | `Endpoints.pick()` 的局域网 TCP probing 失败就切 relay。`Endpoints.cached` 有 60 秒缓存，改完配置立刻触发仍用旧判断；实测等满 60 秒才切回局域网。 |
 | 3. 模式 | 用户以为 LOCAL 模式不上传 | 实测**不是**：`WorkScheduler.scheduleAll` 和 `DailyUploadWorker.doWork` 都不看 mode，只看 `checkReachable()`。LOCAL 照样上传。 |
 
 修完配置 + 等缓存过期后，Worker `SUCCESS`，Mac `uploaded_segment` 当日新增 9 段，链路打通。
@@ -918,7 +918,7 @@ SenseVoice int8 没变过（还是早期方案），但它是「技术栈→技�
 
 修完实测 status：
 ```json
-{"mode":"LOCAL","configured":"192.168.2.27:8766","phoneIp":"192.168.2.28",
- "misconfigured":false,"activeEndpoint":"192.168.2.27:8766","viaRelay":false,
+{"mode":"LOCAL","configured":"<Mac局域网IP>:8766","phoneIp":"<手机IP>",
+ "misconfigured":false,"activeEndpoint":"<Mac局域网IP>:8766","viaRelay":false,
  "reachable":true,"pendingSegments":0,"realtimeUpload":true,"intervalMin":15}
 ```
