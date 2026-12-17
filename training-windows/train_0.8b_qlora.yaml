@@ -1,0 +1,43 @@
+### 数字人语料清洗 LoRA —— Windows 8GB 内存 + NVIDIA 显卡（4GB 显存起）
+### LLaMA-Factory v0.9.5 + Qwen3.5-0.8B + bitsandbytes 4bit QLoRA
+### 复制到 LLaMA-Factory 根目录后运行： llamafactory-cli train train_0.8b_qlora.yaml
+
+### model
+model_name_or_path: Qwen/Qwen3.5-0.8B
+quantization_bit: 4
+quantization_method: bitsandbytes
+
+### method
+stage: sft
+do_train: true
+finetuning_type: qlora
+lora_target: all
+
+### dataset —— Windows 上 dataloader_num_workers 必须为 0，否则 spawn 序列化闭包崩溃
+dataset: dh_clean
+template: qwen
+cutoff_len: 1024
+max_samples: 400
+overwrite_cache: true
+preprocessing_num_workers: 0
+
+### output
+output_dir: output/dh-clean-0.8b
+logging_steps: 10
+save_steps: 100
+plot_loss: true
+overwrite_output_dir: true
+
+### train —— batch=1 + 梯度累积 4，与 Mac 上 mlx-vlm 训练口径一致
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+learning_rate: 5.0e-5
+num_train_epochs: 3.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.1
+fp16: true
+bf16: false
+gradient_checkpointing: true
+optim: paged_adamw_8bit
+dataloader_num_workers: 0
+report_to: none

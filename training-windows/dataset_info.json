@@ -1,0 +1,10 @@
+{
+  "dh_clean": {
+    "file_name": "dh_clean_alpaca.json",
+    "columns": {
+      "instruction": "instruction",
+      "input": "input",
+      "output": "output"
+    }
+  }
+}
