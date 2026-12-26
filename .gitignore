@@ -1,0 +1,89 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Python / server
+server/.venv/
+__pycache__/
+*.py[cod]
+server/**/*.pyc
+server/data/
+server/models/
+server/clips/
+server/certs/*.pem
+server/certs/*.key
+server/*.log
+server/logs/
+
+# 第三方大二进制（构建前自行下载放进 app/app/libs/，不入库）
+app/app/libs/*.aar
+*.aar.bak
+
+# 运行数据不入库
+*.db
+*.sqlite3
+
+# AI 协作记忆（本地）
+.ai-memory/
+.workbuddy/
+
+# 发布签名（密钥与密码不入库，务必另行备份 keystore/digitalhuman.jks）
+app/keystore/
+app/keystore.properties
+
+# Android 出厂默认服务端地址（内网 IP 属于本机部署事实，不入库；
+# 需要时从 app/dh.properties.example 复制，构建缺文件时退化为空串）
+app/dh.properties
+
+# 服务端环境变量（含 token）
+server/env.local
+
+# 服务端运行期 pid 等本地状态
+server/pid
+server/*.pid
+
+# Kotlin 构建会话残留
+app/.kotlin/
+
+# macOS app 构建产物（含内嵌 Python 与依赖，一律本地构建）
+macapp/.build/
+macapp/.cache/
+macapp/dist/
+macapp/*.dmg
+
+# Tauri / Rust 构建产物
+desktop/src-tauri/target/
+desktop/src-tauri/.runtime/
+desktop/src-tauri/gen/
+desktop/node_modules/
+desktop/.cache/
+.cache/
+
+# runtime APK 的二进制产物（不进库，用 app/runtime/build-rootfs.sh 重建）
+app/runtime/src/main/assets/rootfs.bin
+app/runtime/src/main/jniLibs/**/*.so
+
+# 本地模型权重 / 训练产物 / 私有工作目录（不随公开仓库分发）
+models/
+*.gguf
+*.safetensors
+lora/
+training-windows/
+tools/training/
+docs/minicpm5-mac-training-*.md
+docs/model-upgrade-*.md
+
+# 个人数字人头模与克隆音色等私有资产（本地保存，不入库）
+app/app/src/main/assets/avatar/

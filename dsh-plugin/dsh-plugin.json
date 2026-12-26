@@ -1,0 +1,42 @@
+{
+  "$schema": "https://dsh.community/schemas/dsh-plugin-0.15.json",
+  "id": "com.symi.digitalhuman.corpus",
+  "name": "symi-corpus",
+  "version": "0.1.0",
+  "manifestVersion": "0.15",
+  "description": "让 DeepSeek Harness 读取本机数字人 App 采集的语料（原始稿/清洗稿/总结/检索）",
+  "facets": {
+    "host": {
+      "entry": "index.js",
+      "apiVersion": "v1alpha1"
+    }
+  },
+  "requires": {
+    "contracts": [
+      {
+        "apiVersion": "commands.dsh/v1alpha1",
+        "kind": "Command"
+      }
+    ]
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "symi.corpus",
+        "title": "查询数字人语料：日报 / 检索 / 最近段"
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "name": "commands.invoke",
+      "scope": "symi.corpus",
+      "reason": "从本机数字人 App（127.0.0.1:8089）读取语料，供 Agent 引用"
+    }
+  ],
+  "subscriptions": [],
+  "license": "MIT",
+  "source": {
+    "repository": "https://github.com/symi-daguo/digital-human-corpus"
+  }
+}
