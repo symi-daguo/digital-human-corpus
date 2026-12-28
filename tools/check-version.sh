@@ -20,6 +20,7 @@ D=$(sed -nE 's/^.*"version": "([^"]+)".*$/\1/p' desktop/package.json 2>/dev/null
 T=$(sed -nE 's/^.*"version": "([^"]+)".*$/\1/p' desktop/src-tauri/tauri.conf.json 2>/dev/null | head -1)
 C=$(sed -nE 's/^version = "([^"]+)".*$/\1/p' desktop/src-tauri/Cargo.toml 2>/dev/null | head -1)
 S=$(sed -nE 's/^\*\*服务版本：([^（]*).*$/\1/p' skills/digital-human/SKILL.md 2>/dev/null | head -1 | tr -d ' ')
+H=$(sed -nE 's/^.*<meta name="release-version" content="([^"]+)".*$/\1/p' docs/showcase/index.html 2>/dev/null | head -1)
 
 fail=0
 [ "$QUIET" -eq 0 ] && echo "版本一致性检查（基准 VERSION=${V}）"
@@ -44,6 +45,25 @@ check desktop "$D"
 check tauri "$T"
 check cargo "$C"
 check SKILL "$S"
+check showcase "$H"
+
+# 展示页下载链接中的 tag 也必须与当前 VERSION 对齐，防止只改标题漏改链接
+HTML_PAGE="docs/showcase/index.html"
+if [ -f "$HTML_PAGE" ]; then
+    if grep -q "releases/download/android-v${V}/" "$HTML_PAGE" && \
+       grep -q "releases/download/desktop-v${V}/" "$HTML_PAGE"; then
+        [ "$QUIET" -eq 0 ] && echo "  OK   showcase-url android-v${V} / desktop-v${V}"
+    else
+        [ "$QUIET" -eq 0 ] && echo "  FAIL showcase-url 下载链接 tag 与 VERSION=${V} 不一致"
+        fail=1
+    fi
+    if grep -o 'DigitalHuman_[0-9][0-9.]*_' "$HTML_PAGE" | grep -vq "^DigitalHuman_${V}_$"; then
+        [ "$QUIET" -eq 0 ] && echo "  FAIL showcase-file 存在非 ${V} 的安装包文件名"
+        fail=1
+    else
+        [ "$QUIET" -eq 0 ] && echo "  OK   showcase-file 安装包文件名版本均为 ${V}"
+    fi
+fi
 
 if [ $fail -ne 0 ]; then
     echo "版本不一致 -> 跑 tools/bump-version.sh <目标版本> 统一同步。" >&2

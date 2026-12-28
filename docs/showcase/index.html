@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!--
+  页面 CSS 布局与交互脚本参考并复用同作者开源项目 DeskCap 的实现：
+  MIT License — Copyright (c) 2026 DeskCap Contributors (https://github.com/symi-daguo/deskcap)
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="release-version" content="0.1.12">
+<title>数字人语音语料采集与整理系统 · 开源免费本机部署｜v0.1.12 下载</title>
+<meta name="description" content="Android 手机全天分段采集，Mac 本地离线转写、声纹区分说话人、清洗并生成日报，支持唤醒对话。AGPL-3.0 开源免费，v0.1.12 正式安装包下载与界面预览。">
+<meta name="theme-color" content="#070b16">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="https://www.cnsymi.cn/digital-human-corpus/">
+<meta property="og:title" content="数字人语音语料采集与整理系统 · v0.1.12 开源免费下载">
+<meta property="og:description" content="手机采集、Mac 本地转写与清洗出日报。先看界面预览，再免费下载正式安装包。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.cnsymi.cn/digital-human-corpus/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070b16'/%3E%3Cg fill='%232dd4a7'%3E%3Crect x='12' y='24' width='5' height='16' rx='2.5'/%3E%3Crect x='22' y='15' width='5' height='34' rx='2.5'/%3E%3Crect x='32' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='42' y='10' width='5' height='44' rx='2.5'/%3E%3Crect x='52' y='24' width='5' height='16' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+
+  :root{
+    --dark:#070b16;
+    --dark-2:#0b1322;
+    --ink:#0c1422;
+    --muted:#546378;
+    --line:#e2e8f2;
+    --bg:#f4f6fa;
+    --card:#ffffff;
+    --accent:#0b7a5c;
+    --accent-mid:#0f9d78;
+    --mint:#2dd4a7;
+    --mint-soft:#e7f8f2;
+    --indigo:#686be6;
+    --warn:#c27803;
+    --radius:18px;
+    --wrap:1280px;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:88px;-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  img{max-width:100%;display:block}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;color:inherit}
+  h1,h2,h3,p{margin:0}
+  h1,h2,.panel-copy h3{text-wrap:balance}
+  :focus-visible{outline:2px solid #2dd4a7;outline-offset:3px;border-radius:6px}
+  .wrap{width:min(calc(100% - 48px),var(--wrap));margin:0 auto}
+  @media (min-width:1600px){:root{--wrap:1380px}}
+  @media (min-width:1800px){:root{--wrap:1440px}}
+  @media (min-width:2400px){:root{--wrap:1560px}}
+  .skip{position:absolute;left:16px;top:-80px;z-index:200;background:#fff;color:var(--ink);padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 8px 24px rgba(7,11,22,.25);transition:top .2s}
+  .skip:focus{top:16px}
+
+  /* Header */
+  .site-header{position:fixed;inset:0 0 auto 0;z-index:60;transition:background .25s,border-color .25s,backdrop-filter .25s;border-bottom:1px solid transparent}
+  .site-header.is-scrolled{background:rgba(7,11,22,.88);border-bottom-color:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .header-inner{height:68px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .brand{display:inline-flex;align-items:center;gap:11px;color:#fff;flex:none}
+  .brand-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(145deg,#2dd4a7,#0f9d78);display:grid;place-items:center;color:#05281e;box-shadow:0 6px 18px rgba(45,212,167,.3)}
+  .brand-mark svg{width:21px;height:21px}
+  .brand-text{display:flex;flex-direction:column;line-height:1.2}
+  .brand-text strong{font-size:15px;font-weight:700;letter-spacing:.01em}
+  .brand-text small{font-size:11px;color:rgba(214,236,230,.64);letter-spacing:.06em;margin-top:2px}
+  .site-nav{display:flex;align-items:center;gap:28px}
+  .site-nav a{color:rgba(236,242,255,.78);font-size:14px;transition:color .2s;white-space:nowrap}
+  .site-nav a:hover{color:#fff}
+  .header-actions{display:flex;align-items:center;gap:10px;flex:none}
+  .menu-btn{display:none;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);align-items:center;justify-content:center;color:#fff;cursor:pointer}
+  .menu-btn svg{width:20px;height:20px}
+
+  /* Buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:12px 20px;font-size:14.5px;font-weight:600;line-height:1.2;border:1px solid transparent;cursor:pointer;transition:transform .2s,box-shadow .2s,background .2s,border-color .2s,color .2s;white-space:nowrap}
+  .btn svg{width:16px;height:16px;flex:none}
+  .btn:hover{transform:translateY(-2px)}
+  .btn-primary{background:linear-gradient(135deg,#2dd4a7,#17b78b);color:#04261c;box-shadow:0 12px 32px rgba(45,212,167,.26)}
+  .btn-primary:hover{box-shadow:0 16px 40px rgba(45,212,167,.36)}
+  .btn-secondary{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#eef3ff}
+  .btn-secondary:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.26)}
+  .btn-ghost{border-color:rgba(255,255,255,.15);background:rgba(255,255,255,.04);color:#edf2ff;font-weight:500}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-sm{padding:9px 14px;font-size:13px;border-radius:10px}
+
+  /* Hero */
+  .hero{position:relative;background:var(--dark);color:#f5f8ff;padding:146px 0 0;overflow:hidden;isolation:isolate}
+  .hero-bg{position:absolute;inset:0;z-index:-1;background:
+    radial-gradient(780px 380px at 50% 2%,rgba(45,212,167,.22),transparent 68%),
+    radial-gradient(560px 340px at 86% 36%,rgba(104,107,230,.16),transparent 70%),
+    radial-gradient(520px 320px at 12% 42%,rgba(45,212,167,.10),transparent 72%),
+    linear-gradient(180deg,#070b16 0%,#08111b 62%,#070b16 100%)}
+  .hero-bg::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse 75% 56% at 50% 22%,#000 30%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 75% 56% at 50% 22%,#000 30%,transparent 100%)}
+  .hero-copy{max-width:920px;margin:0 auto;text-align:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);font-size:12.5px;letter-spacing:.03em;color:rgba(224,242,236,.86)}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:#2dd4a7;box-shadow:0 0 0 4px rgba(45,212,167,.14);flex:none}
+  .eyebrow-text{min-width:0}
+  .hero h1{margin-top:26px;font-size:clamp(36px,5.6vw,68px);line-height:1.12;letter-spacing:-.03em;font-weight:800}
+  .hero h1 .grad{display:inline-block;background:linear-gradient(94deg,#5eead4 0%,#d9fff5 48%,#a5b4fc 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero-sub{max-width:780px;margin:24px auto 0;font-size:clamp(15.5px,1.7vw,18px);line-height:1.8;color:rgba(214,227,244,.82)}
+  .hero-note{margin-top:12px;font-size:13.5px;color:rgba(153,206,192,.88);letter-spacing:.02em}
+  .hero-cta{margin-top:32px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+  .hero-shot{max-width:1220px;margin:56px auto 0;position:relative}
+  .hero-shot::before{content:"";position:absolute;inset:-1px;border-radius:22px;background:linear-gradient(140deg,rgba(45,212,167,.48),rgba(255,255,255,.06) 34%,rgba(104,107,230,.32));z-index:-1;filter:blur(18px);opacity:.55;transform:translateY(14px)}
+  .browser{border:1px solid rgba(255,255,255,.14);border-radius:18px;background:#0c1326;box-shadow:0 40px 110px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.03) inset;overflow:hidden}
+  .browser-bar{height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:linear-gradient(180deg,#141d35,#0e162b);border-bottom:1px solid rgba(255,255,255,.08)}
+  .browser-dots{display:flex;gap:6px;flex:none}
+  .browser-dots i{display:block;width:10px;height:10px;border-radius:50%;background:#3a4664}
+  .browser-dots i:nth-child(1){background:#ff6b5f}
+  .browser-dots i:nth-child(2){background:#ffbf47}
+  .browser-dots i:nth-child(3){background:#3dce71}
+  .browser-url{flex:1;max-width:360px;margin:0 auto;height:26px;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:rgba(220,230,250,.68);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
+  .browser-url svg{width:11px;height:11px;flex:none}
+  .browser-tag{font-size:11.5px;color:#7ee8c8;flex:none;letter-spacing:.03em}
+  .hero-open{position:relative;display:block;width:100%;padding:0 0 36px;border:0;background:#0a1122;cursor:zoom-in;overflow:hidden;text-align:left}
+  .hero-open img{width:100%;height:auto;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+  .hero-open:hover img{transform:scale(1.01)}
+  .shot-hint{position:absolute;right:14px;bottom:5px;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:999px;background:rgba(7,12,24,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:12.5px;letter-spacing:.02em;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s}
+  .hero-open:hover .shot-hint{background:rgba(15,157,120,.92)}
+  .shot-hint svg{width:13px;height:13px}
+  .hero-shot figcaption{margin-top:14px;text-align:center;font-size:12.5px;color:rgba(168,196,214,.76);letter-spacing:.02em}
+  .hero-metrics{margin-top:54px;border-top:1px solid rgba(255,255,255,.09);display:grid;grid-template-columns:repeat(4,1fr);padding:30px 0 44px}
+  .metric{text-align:center;padding:0 18px;border-left:1px solid rgba(255,255,255,.08)}
+  .metric:first-child{border-left:0}
+  .metric b{display:block;font-size:clamp(23px,2.5vw,32px);line-height:1.15;font-weight:800;letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums}
+  .metric span{display:block;margin-top:7px;font-size:12.5px;color:rgba(178,205,226,.74);letter-spacing:.03em}
+
+  /* Section heads */
+  .section{padding:104px 0}
+  .section-head{max-width:740px}
+  .kicker{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.15em;color:var(--accent);margin-bottom:14px}
+  .section-head h2{font-size:clamp(29px,3.4vw,42px);line-height:1.18;letter-spacing:-.025em;font-weight:800}
+  .section-head p{margin-top:16px;font-size:16.5px;line-height:1.8;color:var(--muted)}
+
+  /* Tour */
+  .tour{background:var(--bg)}
+  .tour-layout{display:grid;grid-template-columns:326px minmax(0,1fr);gap:26px;align-items:start;margin-top:44px}
+  .tour-tabs{display:flex;flex-direction:column;gap:8px;position:sticky;top:92px}
+  .tour-tab{position:relative;display:flex;gap:13px;width:100%;text-align:left;padding:18px 16px 18px 18px;border:1px solid transparent;border-radius:14px;background:transparent;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
+  .tour-tab:hover{background:rgba(255,255,255,.7)}
+  .tour-tab.is-active{background:#fff;border-color:#d5ece4;box-shadow:0 10px 30px rgba(15,23,42,.07)}
+  .tour-tab.is-active::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,#2dd4a7,#0f9d78)}
+  .tour-tab .idx{font-size:11.5px;font-weight:700;color:var(--accent);letter-spacing:.06em;padding-top:3px;font-variant-numeric:tabular-nums;flex:none}
+  .tour-tab strong{display:block;font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.4}
+  .tour-tab small{display:block;margin-top:4px;font-size:12.8px;line-height:1.6;color:var(--muted)}
+  .tour-stage-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px;box-shadow:0 20px 60px rgba(15,23,42,.07)}
+  .tour-panel[hidden]{display:none}
+  .tour-stage{display:block;position:relative;width:100%;padding:38px 12px;border:0;border-radius:14px;background:#0e1014;cursor:zoom-in;overflow:hidden;text-align:left;min-height:240px}
+  .tour-stage::after{content:"";position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);pointer-events:none}
+  .stage-img{width:100%;height:auto;max-height:760px;object-fit:contain;border-radius:9px;background:#0e1014}
+  .stage-count{position:absolute;left:14px;top:7px;padding:5px 10px;border-radius:999px;background:rgba(7,12,24,.72);border:1px solid rgba(255,255,255,.14);color:#e9efff;font-size:11.5px;letter-spacing:.04em;font-variant-numeric:tabular-nums;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .zoom-pill{position:absolute;right:14px;bottom:5px;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;background:rgba(7,12,24,.78);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:12px;letter-spacing:.02em;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s}
+  .tour-stage:hover .zoom-pill{background:rgba(15,157,120,.92)}
+  .zoom-pill svg{width:13px;height:13px}
+  .panel-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;padding:18px 8px 6px}
+  .panel-copy{min-width:0}
+  .panel-copy h3{font-size:19px;line-height:1.4;font-weight:700;letter-spacing:-.01em}
+  .panel-copy p{margin-top:7px;font-size:14px;line-height:1.75;color:var(--muted);max-width:660px}
+  .thumbs{display:flex;gap:8px;flex:none;align-items:center}
+  .thumb{width:68px;height:46px;padding:0;border:2px solid transparent;border-radius:8px;background:#0e1014;overflow:hidden;cursor:pointer;opacity:.56;transition:opacity .2s,border-color .2s,transform .2s}
+  .thumb:hover{opacity:.9;transform:translateY(-1px)}
+  .thumb.is-active{opacity:1;border-color:var(--accent-mid);box-shadow:0 0 0 2px rgba(15,157,120,.16)}
+  .thumb img{width:100%;height:100%;object-fit:cover;object-position:center}
+
+  /* Features */
+  .features{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .features .section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;max-width:none}
+  .features .section-head > div:first-child{max-width:680px}
+  .stack-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:440px}
+  .stack-chips span{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#f6fbf9;font-size:12px;color:#47586e;white-space:nowrap}
+  .features-grid{margin-top:42px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  .feature{border:1px solid var(--line);border-radius:16px;padding:24px 20px;background:linear-gradient(180deg,#fff,#fbfdfd);transition:transform .22s,border-color .22s,box-shadow .22s}
+  .feature:hover{transform:translateY(-3px);border-color:#bfe8da;box-shadow:0 16px 36px rgba(15,23,42,.07)}
+  .feature-icon{width:40px;height:40px;border-radius:11px;background:var(--mint-soft);color:var(--accent);display:grid;place-items:center;margin-bottom:16px}
+  .feature-icon svg{width:20px;height:20px}
+  .feature h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .feature p{margin-top:8px;font-size:13.5px;line-height:1.78;color:var(--muted)}
+  .feature p code{font-family:var(--mono);font-size:12px;background:var(--mint-soft);padding:1px 5px;border-radius:4px;color:var(--accent)}
+
+  .flow-wrap{margin-top:34px;border:1px solid #d7ebe4;border-radius:18px;background:linear-gradient(135deg,#f3fbf8,#f6f8ff);padding:26px 24px}
+  .flow-title{font-size:14px;font-weight:700;color:var(--accent);letter-spacing:.06em;margin-bottom:18px}
+  .flow-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:0}
+  .flow-step{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .flow-step:not(:last-child)::after{content:"→";position:absolute;right:-13px;top:50%;transform:translateY(-50%);color:var(--accent-mid);font-weight:800;font-size:15px;z-index:2}
+  .flow-step b{display:block;font-size:14.5px;color:var(--ink)}
+  .flow-step span{display:block;margin-top:5px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+
+  /* Start */
+  .start{position:relative;background:var(--dark);color:#f5f8ff;overflow:hidden}
+  .start::before{content:"";position:absolute;inset:0;background:radial-gradient(720px 400px at 18% 8%,rgba(45,212,167,.18),transparent 68%),radial-gradient(520px 320px at 90% 80%,rgba(104,107,230,.14),transparent 72%);pointer-events:none}
+  .start .wrap{position:relative}
+  .start .section-head{max-width:800px}
+  .start .kicker{color:#5eead4}
+  .start .section-head p{color:rgba(199,218,238,.8)}
+  .dl-grid{margin-top:42px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  .dl-card{border:1px solid rgba(255,255,255,.13);border-radius:18px;padding:26px 24px;background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.025));display:flex;flex-direction:column;gap:10px}
+  .dl-os{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .dl-os strong{font-size:18px;color:#fff}
+  .dl-badge{font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(45,212,167,.14);color:#6ee7c4;border:1px solid rgba(45,212,167,.25);white-space:nowrap}
+  .dl-file{font-family:var(--mono);font-size:13px;color:#a5f3dc;word-break:break-all}
+  .dl-desc{font-size:13.5px;line-height:1.7;color:rgba(199,214,240,.78);min-height:46px}
+  .dl-meta{font-size:12.5px;color:rgba(168,188,222,.68)}
+  .dl-card .btn{margin-top:8px;width:100%}
+  .dl-alt{display:block;text-align:center;font-size:12.5px;color:rgba(168,196,222,.78);transition:color .2s}
+  .dl-alt:hover{color:#5eead4}
+  .dl-more{margin-top:16px;text-align:center;font-size:13.5px;color:rgba(178,202,230,.76)}
+  .dl-more a{color:#6ee7c4;text-decoration:underline;text-underline-offset:4px}
+  .start-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:24px;margin-top:30px;align-items:stretch}
+  .terminal{border:1px solid rgba(255,255,255,.13);border-radius:16px;background:#0a1122;overflow:hidden;box-shadow:0 26px 70px rgba(0,0,0,.42);display:flex;flex-direction:column}
+  .terminal-bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025)}
+  .terminal-bar .browser-dots i{width:9px;height:9px}
+  .terminal-bar span{font-size:12px;color:rgba(191,207,236,.68);font-family:var(--mono)}
+  .copy-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#dfe8fb;font-size:12px;cursor:pointer;transition:background .2s,border-color .2s}
+  .copy-btn:hover{background:rgba(255,255,255,.1)}
+  .copy-btn.is-copied{border-color:rgba(45,212,167,.5);background:rgba(45,212,167,.12);color:#6ee7c4}
+  .copy-btn svg{width:13px;height:13px}
+  .terminal pre{margin:0;padding:20px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.95;color:#d9e4fa;tab-size:2}
+  .terminal code{font-family:inherit}
+  .c{color:#7185aa}.g{color:#5eead4}.y{color:#ffc37d}.b{color:#a5b4fc}
+  .start-side{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:24px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.025));display:flex;flex-direction:column}
+  .start-side h3{font-size:17px;font-weight:700}
+  .check-list{list-style:none;padding:0;margin:16px 0 22px;display:flex;flex-direction:column;gap:13px}
+  .check-list li{display:flex;gap:10px;font-size:13.5px;line-height:1.7;color:rgba(214,226,246,.86)}
+  .check-list svg{width:17px;height:17px;flex:none;margin-top:3px;color:#2dd4a7}
+  .check-list code{font-family:var(--mono);font-size:12px;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#d6fff1;word-break:break-all}
+  .side-actions{margin-top:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .build-details{margin-top:22px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(255,255,255,.035)}
+  .build-details summary{cursor:pointer;padding:14px 18px;font-size:14px;font-weight:600;color:#d9e8ff;list-style:none;display:flex;align-items:center;justify-content:space-between}
+  .build-details summary::-webkit-details-marker{display:none}
+  .build-details summary::after{content:"+";color:#5eead4;font-size:18px}
+  .build-details[open] summary::after{content:"−"}
+  .build-details pre{margin:0;padding:0 18px 18px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.9;color:#d9e4fa}
+  .trust-note{margin-top:24px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:12.5px;color:rgba(159,183,214,.78);display:flex;gap:9px;align-items:flex-start;line-height:1.75}
+  .trust-note svg{width:16px;height:16px;flex:none;margin-top:3px;color:#5eead4}
+
+  .license-box{margin-top:22px;border:1px solid rgba(45,212,167,.25);border-radius:16px;padding:22px 24px;background:linear-gradient(135deg,rgba(45,212,167,.08),rgba(104,107,230,.06))}
+  .license-box h3{font-size:16px;font-weight:700;color:#fff;margin-bottom:8px}
+  .license-box h3 span{color:#5eead4}
+  .license-box p{font-size:13.5px;line-height:1.8;color:rgba(205,222,242,.84);margin:0}
+  .license-links{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px}
+  .license-links a{font-size:12.5px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#d6fff1;text-decoration:none;transition:background .2s}
+  .license-links a:hover{background:rgba(45,212,167,.16)}
+  .dl-more code{font-family:var(--mono);font-size:12px;color:#a5f3dc;background:rgba(255,255,255,.06);padding:2px 6px;border-radius:5px}
+
+  /* Footer */
+  .site-footer{background:#050810;color:rgba(190,205,232,.74);border-top:1px solid rgba(255,255,255,.07);padding:34px 0 32px}
+  .footer-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+  .footer-brand{display:flex;align-items:center;gap:10px;color:#eff4ff;font-size:14px;font-weight:600}
+  .footer-brand .brand-mark{width:28px;height:28px;border-radius:8px}
+  .footer-brand .brand-mark svg{width:17px;height:17px}
+  .footer-brand small{font-weight:400;color:rgba(170,189,223,.64);font-size:12px;margin-left:4px}
+  .footer-links{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+  .footer-links a{transition:color .2s}
+  .footer-links a:hover{color:#fff}
+  .footer-base{margin-top:20px;padding-top:18px;border-top:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:8px;font-size:12px;color:rgba(143,162,196,.66);line-height:1.75}
+  .footer-meta-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .footer-base a{color:rgba(190,207,240,.86)}
+  .footer-base a:hover{color:#fff}
+
+  /* Lightbox */
+  .lightbox{position:fixed;inset:0;z-index:120;background:rgba(4,8,17,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:28px;opacity:0;transition:opacity .18s ease}
+  .lightbox.is-open{opacity:1}
+  .lightbox[hidden]{display:none}
+  .lb-inner{width:min(1360px,100%);max-height:100%;display:flex;flex-direction:column;gap:14px}
+  .lb-frame{border-radius:14px;overflow:hidden;background:#0a1020;border:1px solid rgba(255,255,255,.14);box-shadow:0 40px 120px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+  .lb-frame img{width:auto;height:auto;max-width:100%;max-height:calc(100vh - 190px);object-fit:contain}
+  .lb-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;color:#fff}
+  .lb-meta h3{font-size:16px;font-weight:600}
+  .lb-meta p{margin-top:4px;font-size:13px;color:rgba(190,206,235,.8);line-height:1.65;max-width:860px}
+  .lb-tag{flex:none;font-size:11.5px;color:#6ee7c4;border:1px solid rgba(45,212,167,.3);border-radius:999px;padding:5px 10px;white-space:nowrap}
+  .lb-close{position:absolute;top:18px;right:18px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .2s;z-index:2}
+  .lb-close:hover{background:rgba(255,255,255,.18)}
+  .lb-close svg{width:20px;height:20px}
+  body.lb-open{overflow:hidden}
+
+  /* Responsive */
+  @media (max-width:1120px){
+    .features-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tour-layout{grid-template-columns:1fr}
+    .tour-tabs{position:static;flex-direction:row;overflow-x:auto;gap:8px;padding-bottom:4px;scrollbar-width:none;scroll-snap-type:x proximity}
+    .tour-tabs::-webkit-scrollbar{display:none}
+    .tour-tab{flex:0 0 250px;background:rgba(255,255,255,.58);border-color:var(--line);scroll-snap-align:start}
+    .tour-tab.is-active::before{display:none}
+    .flow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .flow-step::after{display:none}
+    .flow-step:last-child{grid-column:1/-1}
+  }
+  @media (max-width:960px){
+    .dl-grid{grid-template-columns:1fr}
+    .dl-desc{min-height:0}
+    .start-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:860px){
+    .section{padding:80px 0}
+    .hero{padding-top:122px}
+    .hero-metrics{grid-template-columns:repeat(2,1fr);gap:26px 0}
+    .metric:nth-child(3){border-left:0}
+    .features .section-head{flex-direction:column;align-items:flex-start}
+    .stack-chips{justify-content:flex-start}
+    .panel-meta{flex-direction:column;gap:14px}
+    .browser-tag{display:none}
+  }
+  @media (max-width:760px){
+    .wrap{width:min(calc(100% - 32px),var(--wrap))}
+    .section-head h2{font-size:26px}
+    .section-head p{font-size:15px}
+    .menu-btn{display:inline-flex}
+    .site-nav{position:fixed;left:16px;right:16px;top:76px;flex-direction:column;align-items:stretch;gap:4px;padding:10px;border-radius:14px;background:rgba(9,15,30,.97);border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.5);display:none}
+    .site-nav.is-open{display:flex}
+    .site-nav a{padding:12px 14px;border-radius:9px;font-size:15px}
+    .site-nav a:hover{background:rgba(255,255,255,.07)}
+    .header-actions .btn-ghost{padding:8px 11px}
+    .header-actions .btn-ghost .btn-label-long{display:none}
+    .hero-sub{font-size:15px}
+    .hero-note{font-size:12.5px}
+    .hero-cta .btn{flex:1 1 auto}
+    .hero-shot{margin-top:40px}
+    .browser-bar{height:38px;padding:0 12px}
+    .browser-url{font-size:10.5px}
+    .hero-metrics{padding:24px 0 34px}
+    .metric{padding:0 8px}
+    .metric b{font-size:23px}
+    .metric span{font-size:11.5px}
+    .stage-img{max-height:none}
+    .tour-stage{padding:32px 6px}
+    .zoom-pill{right:10px;bottom:4px;font-size:11px;padding:4px 8px}
+    .stage-count{left:10px;top:5px;font-size:10.5px;padding:3px 8px}
+    .thumbs{flex-wrap:wrap}
+    .features-grid{grid-template-columns:1fr}
+    .flow-steps{grid-template-columns:1fr}
+    .flow-step:last-child{grid-column:auto}
+    .terminal pre{font-size:12px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .lb-inner{gap:10px}
+    .lb-meta{flex-direction:column;gap:8px}
+    .lb-tag{display:none}
+    .lightbox{padding:12px}
+  }
+  @media (max-width:420px){
+    .eyebrow{font-size:11px;padding:6px 10px;gap:7px;letter-spacing:0}
+    .hero h1{font-size:29px}
+    .brand-text small{display:none}
+    .hero-cta .btn{width:100%}
+    .tour-tab{flex-basis:216px}
+    .footer-top{align-items:flex-start;flex-direction:column}
+    .dl-card{padding:22px 18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  }
+
+
+  /* Digital Human 专属补充样式 */
+  .dl-grid{grid-template-columns:repeat(auto-fit,minmax(258px,1fr))}
+  .dl-card{display:flex;flex-direction:column}
+  .dl-card .dl-desc{flex:1}
+  .dl-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+  .dl-alt{font-size:13px;font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+  .dl-alt:hover{color:#0a5d47}
+  .hash-box{margin-top:22px;background:#0b1322;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:18px 20px;overflow:hidden}
+  .hash-box h4{margin:0 0 10px;color:#f8fafc;font-size:14px;font-weight:600}
+  .hash-box pre{margin:0;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12px;line-height:1.8;color:#cbd5e1}
+  .hash-box .hn{color:#5eead4;font-weight:600}
+  .faq-list{display:grid;gap:12px;margin-top:8px}
+  .faq-list details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
+  .faq-list summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--ink);list-style:none;display:flex;justify-content:space-between;gap:12px}
+  .faq-list summary::-webkit-details-marker{display:none}
+  .faq-list summary::after{content:"+";color:var(--accent);font-weight:700;font-size:18px;line-height:1}
+  .faq-list details[open] summary::after{content:"−"}
+  .faq-list details p{margin-top:10px;color:var(--muted);font-size:14px;line-height:1.75}
+  .hero-preview-btn{display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+  .hero-preview-btn img{width:100%;height:auto;display:block}
+  @media (max-width:1080px){
+    .header-actions .btn-secondary{display:none}
+  }
+  @media (max-width:760px){
+    .brand-text small{display:none}
+    .header-inner{gap:10px}
+    .header-actions{gap:8px}
+    .header-actions .btn-primary{padding:9px 12px;font-size:12.5px;border-radius:10px}
+  }
+  @media (max-width:760px){.hash-box{padding:14px}.hash-box pre{font-size:11px}}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<header class="site-header" id="header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="数字人语音语料首页">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="5" width="2.4" height="14" rx="1.2"/><rect x="12" y="8" width="2.4" height="8" rx="1.2"/><rect x="16.5" y="3" width="2.4" height="18" rx="1.2"/><rect x="20" y="9" width="1.8" height="6" rx="0.9" transform="translate(-1 0)"/></svg></span>
+      <span class="brand-text"><strong>数字人语音语料</strong><small>SYMI · Open Source</small></span>
+    </a>
+    <nav class="site-nav" id="siteNav" aria-label="页面导航">
+      <a href="#tour">界面预览</a>
+      <a href="#features">核心能力</a>
+      <a href="#start">免费下载</a>
+      <a href="#faq">常见问题</a>
+      <a href="#license">许可与合规</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-secondary btn-sm" href="https://github.com/symi-daguo/digital-human-corpus" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a class="btn btn-primary btn-sm" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/DigitalHuman_0.1.12_arm64.apk">下载 v0.1.12 APK</a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="siteNav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span><span class="eyebrow-text">开源免费 · AGPL-3.0 · Android 正式版 v0.1.12</span></div>
+        <h1>把日常语音对话，<br><span class="grad">沉淀成可读的日报。</span></h1>
+        <p class="hero-sub">Android 手机分段采集，Mac 本地完成离线转写、区分说话人、去口气清洗与日报汇总，支持「亖米」唤醒语音对话。数据默认保存在你自己的手机与电脑里，适合门店沟通复盘、办公纪要与团队语料沉淀。</p>
+        <div class="hero-note">当前版本 <span class="js-ver">0.1.12</span> · arm64 正式签名包 · 同证书可直接覆盖升级保留数据</div>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/DigitalHuman_0.1.12_arm64.apk">下载 Android v0.1.12 APK（加速线路）</a>
+          <a class="btn btn-ghost" href="https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/DigitalHuman_0.1.12_arm64.apk">GitHub 官方源下载</a>
+          <a class="btn btn-secondary" href="#start">桌面端下载与部署说明</a>
+        </div>
+      </div>
+
+      <figure class="hero-shot" style="margin-bottom:0;padding-bottom:40px">
+        <div class="browser">
+          <div class="browser-bar" aria-hidden="true">
+            <div class="browser-dots"><i></i><i></i><i></i></div>
+            <div class="browser-url">工作台界面布局示意 · 虚构演示数据</div>
+            <span class="browser-tag">v0.1.12</span>
+          </div>
+          <button class="hero-preview-btn" type="button" data-lightbox data-title="Mac 工作台日报总览" data-desc="按真实工作台组件结构绘制，全部内容为虚构演示数据，不含真实录音、客户对话或网络地址。点击放大可查看细节。">
+            <img src="assets/console-report.svg" width="1440" height="900" alt="Mac 工作台日报总览界面布局示意" fetchpriority="high" decoding="async">
+          </button>
+        </div>
+        <figcaption>上方为按工作台组件绘制的布局示意（虚构演示数据），点击可放大查看；更多手机端与管理页预览见下方切换。</figcaption>
+      </figure>
+
+      <div class="hero-metrics">
+        <div class="metric"><b>AGPL-3.0</b><span>开源许可 · 免费使用与二次开发</span></div>
+        <div class="metric"><b>本地处理</b><span>默认在你自己的设备上存储与转写</span></div>
+        <div class="metric"><b>声纹分离</b><span>区分不同说话人（需授权注册）</span></div>
+        <div class="metric"><b>318 MiB</b><span>安卓正式包大小 · 内置端侧小模型</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section tour" id="tour">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">UI PREVIEW · 界面预览</span>
+        <h2>先看清楚界面与工作流程，再决定要不要下载</h2>
+        <p>以下预览按项目真实界面的组件结构、色板与文案风格绘制，全部使用虚构演示数据，不含任何真实录音或个人信息。切换左侧场景查看，点击图片可放大。</p>
+      </div>
+
+      <div class="tour-layout">
+        <div class="tour-tabs" role="tablist" aria-label="界面场景">
+          <button class="tour-tab is-active" id="tab-android" type="button" role="tab" aria-selected="true" aria-controls="panel-android" tabindex="0">
+            <span class="idx">01</span>
+            <span><strong>手机端：采集状态与日报</strong><small>常驻采集状态、实时拾音反馈、本地时间轴日报</small></span>
+          </button>
+          <button class="tour-tab" id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">
+            <span class="idx">02</span>
+            <span><strong>Mac 工作台：清洗日报与说话人</strong><small>日终清洗稿、关键词提取、说话人分布与行业词表</small></span>
+          </button>
+          <button class="tour-tab" id="tab-diag" type="button" role="tab" aria-selected="false" aria-controls="panel-diag" tabindex="-1">
+            <span class="idx">03</span>
+            <span><strong>手机诊断与团队 OTA</strong><small>远程心跳与事件定位、托管包校验、团队版本推送</small></span>
+          </button>
+          <button class="tour-tab" id="tab-dispatch" type="button" role="tab" aria-selected="false" aria-controls="panel-dispatch" tabindex="-1">
+            <span class="idx">04</span>
+            <span><strong>业务联动与可选转写护栏</strong><small>产品/需求自动分流、持久化重试、whisper.cpp 回退护栏</small></span>
+          </button>
+        </div>
+
+        <div class="tour-stage-card">
+          <section class="tour-panel" id="panel-android" role="tabpanel" aria-labelledby="tab-android">
+            <button class="tour-stage" type="button" aria-label="放大查看手机端界面示意">
+              <img class="stage-img" src="assets/android-app.svg" width="1440" height="900" alt="Android 手机端采集状态与日报界面示意" loading="lazy" decoding="async">
+              <span class="stage-count">1 / 1</span>
+              <span class="zoom-pill">放大查看 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg></span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">Android 手机端 · 采集状态与今日日报</h3>
+                <p class="shot-desc">状态页实时显示前台采集服务、会话与拾音波形；本机模式可展示本地整理摘要与时间轴，Mac 模式则随心跳上传并把服务端日报安全合并回本机。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-report" role="tabpanel" aria-labelledby="tab-report" hidden>
+            <button class="tour-stage" type="button" aria-label="放大查看工作台日报界面示意">
+              <img class="stage-img" src="assets/console-report.svg" width="1440" height="900" alt="Mac 工作台日报总览界面示意" loading="lazy" decoding="async">
+              <span class="stage-count">1 / 1</span>
+              <span class="zoom-pill">放大查看 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg></span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">Mac 工作台 · 日报总览与行业词表</h3>
+                <p class="shot-desc">原始稿与清洗稿可对照；声纹聚类区分「本人 / 说话人A / 说话人B」，行业词表帮助转写和清洗减少智能家居专业术语的同音错字。图中数据均为虚构示例。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-diag" role="tabpanel" aria-labelledby="tab-diag" hidden>
+            <button class="tour-stage" type="button" aria-label="放大查看手机诊断与 OTA 界面示意">
+              <img class="stage-img" src="assets/console-diag.svg" width="1440" height="900" alt="Mac 工作台手机诊断与团队 OTA 界面示意" loading="lazy" decoding="async">
+              <span class="stage-count">1 / 1</span>
+              <span class="zoom-pill">放大查看 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg></span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">远程定位采集问题 + 团队 OTA 升级</h3>
+                <p class="shot-desc">手机不在电脑旁也能在工作台看心跳、系统静音标记、空窗时间与运行事件；管理员在 OTA 卡片上传一次 APK，团队手机收到指令后断点续传并做哈希与签名双校验。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-dispatch" role="tabpanel" aria-labelledby="tab-dispatch" hidden>
+            <button class="tour-stage" type="button" aria-label="放大查看业务联动界面示意">
+              <img class="stage-img" src="assets/console-dispatch.svg" width="1440" height="900" alt="业务联动与可选转写护栏界面示意" loading="lazy" decoding="async">
+              <span class="stage-count">1 / 1</span>
+              <span class="zoom-pill">放大查看 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg></span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">可选业务分流 + 可选 whisper.cpp 回退（均默认关闭）</h3>
+                <p class="shot-desc">业务分流只在日终终稿入队，LLM 不可用时保留原文待重试，投递带去重键；whisper.cpp 按需起子进程跑完即退，并带静音门槛、关闭上下文与超时回收护栏。两者不影响基础采集功能。</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section features" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">CAPABILITIES · 核心能力</span>
+        <h2>为「长期本机语料沉淀」设计的完整链路</h2>
+        <p>从手机端怎么录得稳，到 Mac 上怎么转得准、分得清、写得顺，再到出问题怎么远程看——围绕日常长期使用打磨。</p>
+      </div>
+
+      <div class="features-grid">
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10 6h4M11 18.5h2"/></svg></div>
+          <h3>分段采集 · 少存无效静音</h3>
+          <p>基于 Silero VAD 检测说话段落，静音不浪费存储；连续讲话按策略切分合并，暂停时先冲刷尾段并归档，恢复后重置 VAD 状态。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.5"/></svg></div>
+          <h3>后台常驻 · 远程可查</h3>
+          <p>前台服务与守护巡检保持后台运行；局域网模式下定期向 Mac 发送心跳与运行事件。已修复未填地址异常崩溃与手动对话中断不恢复的问题。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></div>
+          <h3>端侧转写与声纹区分</h3>
+          <p>APK 内置端侧 SenseVoice、声纹与 VAD 小模型；联网后可在手机先出临时稿，Mac 端再做完整转写与声纹聚类区分不同说话人。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg></div>
+          <h3>去口气清洗与日报</h3>
+          <p>Mac 本地 LLM 把口语中的语气词整理成通顺书面稿，配合行业词表纠正专业术语；保留原始稿与清洗稿，按天汇总摘要与关键词。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 20l1-4.9a8.4 8.4 0 0 1 8.5-8.6 8.4 8.4 0 0 1 8.5 5Z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></div>
+          <h3>唤醒对话 · 自家中转</h3>
+          <p>默认唤醒词「亖米」，可在设置中追加自己的词（保存在本机）；局域网优先直连，出门可配置自己部署的外网中转地址自动切换补传。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+          <h3>可选扩展 · 默认克制</h3>
+          <p>团队 OTA、业务自动分流、whisper.cpp 回退、本地 LLM 清洗、业务对接等均按需配置开启；默认不把额外任务强加给采集链路。</p>
+        </article>
+      </div>
+
+      <div class="flow-wrap">
+        <div class="flow-title">数据流向：默认在你自己的手机、电脑与局域网内闭环</div>
+        <ol class="flow-steps">
+          <li class="flow-step"><b>1 · 手机采集</b><span>VAD 分段录音 · 端侧临时稿 · 本地队列落盘</span></li>
+          <li class="flow-step"><b>2 · 加密传输</b><span>HTTPS + Token · 局域网优先 · 可自配中转</span></li>
+          <li class="flow-step"><b>3 · Mac 转写</b><span>离线 ASR · 声纹分离 · 行业词表纠偏</span></li>
+          <li class="flow-step"><b>4 · 清洗成稿</b><span>本地 LLM 去口气 · 摘要与关键词入库</span></li>
+          <li class="flow-step"><b>5 · 查看使用</b><span>网页工作台 · 手机日报页 · 授权 API / Skill</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section start" id="start">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">FREE &amp; OPEN · 免费开源</span>
+        <h2>免费给伙伴们下载使用，源码开放可改</h2>
+        <p>代码按 AGPL-3.0 许可证开源发布，个人学习、门店与团队部署均可免费下载使用（允许商业场景使用，但修改分发或基于修改版提供网络服务须按 AGPL-3.0 提供对应源码、不能闭源）。当前正式版 v0.1.12（Android versionCode 随版本递增）。</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-card">
+          <div class="dl-os"><strong>Android 采集端</strong><span class="dl-badge">v0.1.12 · arm64</span></div>
+          <div class="dl-file">DigitalHuman_0.1.12_arm64.apk</div>
+          <p class="dl-desc">正式 release 签名包，内置端侧转写、声纹与 VAD 模型（约 318 MiB）。与 0.1.10 及以上版本同证书，直接覆盖安装即可保留全部数据。</p>
+          <div class="dl-meta"><span data-bytes-for="DigitalHuman_0.1.12_arm64.apk">333,487,786 字节（318.04 MiB）</span> · 正式签名</div>
+          <div class="dl-actions">
+            <a class="btn btn-primary" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/DigitalHuman_0.1.12_arm64.apk">加速线路下载 APK</a>
+            <a class="dl-alt" href="https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/DigitalHuman_0.1.12_arm64.apk" target="_blank" rel="noopener">GitHub 官方源</a>
+          </div>
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-os"><strong>Windows 桌面壳</strong><span class="dl-badge">v0.1.12 · x64</span></div>
+          <div class="dl-file">DigitalHuman_0.1.12_x64-setup.exe</div>
+          <p class="dl-desc">工作台桌面应用，内嵌独立 Python 3.13 运行时与 ASR 依赖（不含模型权重）。安装后打开工作台，按文档配置模型或清洗端点。</p>
+          <div class="dl-meta"><span data-bytes-for="DigitalHuman_0.1.12_x64-setup.exe">42,970,034 字节（40.98 MiB）</span> · NSIS</div>
+          <div class="dl-actions">
+            <a class="btn btn-secondary" style="background:#eef3ff;border-color:#dbe5ff;color:#1d4ed8" href="https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_x64-setup.exe" target="_blank" rel="noopener">下载 EXE</a>
+            <a class="dl-alt" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_x64-setup.exe" target="_blank" rel="noopener">加速下载</a>
+          </div>
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-os"><strong>Linux 桌面壳（deb）</strong><span class="dl-badge">v0.1.12 · amd64</span></div>
+          <div class="dl-file">DigitalHuman_0.1.12_amd64.deb</div>
+          <p class="dl-desc">适配 Debian / Ubuntu x86_64，依赖系统 Python 3 环境（体积小巧，依赖由 deb 声明），适合本地 Linux 小主机部署工作台。</p>
+          <div class="dl-meta"><span data-bytes-for="DigitalHuman_0.1.12_amd64.deb">2,846,176 字节（2.71 MiB）</span> · deb 包</div>
+          <div class="dl-actions">
+            <a class="btn btn-secondary" style="background:#eef3ff;border-color:#dbe5ff;color:#1d4ed8" href="https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_amd64.deb" target="_blank" rel="noopener">下载 DEB</a>
+            <a class="dl-alt" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_amd64.deb" target="_blank" rel="noopener">加速下载</a>
+          </div>
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-os"><strong>Linux 桌面壳（AppImage）</strong><span class="dl-badge">v0.1.12 · x86_64</span></div>
+          <div class="dl-file">DigitalHuman_0.1.12_amd64.AppImage</div>
+          <p class="dl-desc">单文件免安装运行，同样需本机具备 Python 3 环境与 WebKitGTK 图形运行库，转写与清洗模型按部署文档另行准备。</p>
+          <div class="dl-meta"><span data-bytes-for="DigitalHuman_0.1.12_amd64.AppImage">81,508,856 字节（77.73 MiB）</span> · AppImage</div>
+          <div class="dl-actions">
+            <a class="btn btn-secondary" style="background:#eef3ff;border-color:#dbe5ff;color:#1d4ed8" href="https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_amd64.AppImage" target="_blank" rel="noopener">下载 AppImage</a>
+            <a class="dl-alt" href="https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/desktop-v0.1.12/DigitalHuman_0.1.12_amd64.AppImage" target="_blank" rel="noopener">加速下载</a>
+          </div>
+        </div>
+      </div>
+
+      <p class="dl-more">
+        <a href="https://github.com/symi-daguo/digital-human-corpus/releases/download/android-v0.1.12/SHA256SUMS.txt" target="_blank" rel="noopener">下载安卓包 SHA256SUMS.txt</a> ·
+        <a href="https://github.com/symi-daguo/digital-human-corpus/releases" target="_blank" rel="noopener">GitHub Releases 页面</a> ·
+        <a href="https://github.com/symi-daguo/digital-human-corpus/blob/android-v0.1.12/docs/deployment.md" target="_blank" rel="noopener">部署文档（含 macOS 本地构建菜单栏服务）</a> ·
+        <a href="https://github.com/symi-daguo/digital-human-corpus/tree/android-v0.1.12" target="_blank" rel="noopener">对应版本完整源码</a>
+      </p>
+
+      <div class="hash-box">
+        <h4>SHA256 校验值（加速镜像与 GitHub 官方源文件一致，下载后可逐项核对）</h4>
+        <pre><!-- HASH_BLOCK_START -->
+<span class="hn">DigitalHuman_0.1.12_arm64.apk</span>
+148dedbd750e46aa70cf03733493f85666fe5955d97a3a9fb42bfbc2bb2fe1c0
+
+<span class="hn">DigitalHuman_0.1.12_x64-setup.exe</span>
+a87fff1335fdf9c5dd174baead081903e0bd29f6dcf9f3e2a1f11853ad029e2b
+
+<span class="hn">DigitalHuman_0.1.12_amd64.deb</span>
+78a05b59b18807044ff4e7871111009bed7eccb6d7483758d7fe09a3f8956d0c
+
+<span class="hn">DigitalHuman_0.1.12_amd64.AppImage</span>
+8e2775d029df8f1a3cbff864ec2742cfd5cfe6756d6352e4eca7c5f212ae4577
+<!-- HASH_BLOCK_END --></pre>
+      </div>
+
+      <div class="start-grid">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>快速开始与本机自检</span>
+            <button class="copy-btn" id="copyBtn" type="button" aria-label="复制快速开始命令">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>复制命令</span>
+            </button>
+          </div>
+          <pre><code id="startCmd"><span class="c"># 1. 安卓手机：浏览器下载 APK 直接安装；已装 0.1.10+ 可直接覆盖升级（请勿先卸载）</span>
+<span class="c">#    打开 App 授予「麦克风」「通知」权限，并在系统电池优化中允许后台运行</span>
+<span class="c">#    然后在「设置」填入你自己的 Mac 地址与配对 Token，点「保存设置」</span>
+
+<span class="c"># 2. 在 Mac（推荐 Apple Silicon）上获取本版本源码并按部署文档启动</span>
+git clone https://github.com/symi-daguo/digital-human-corpus.git
+<span class="b">cd</span> digital-human-corpus
+git checkout android-v0.1.12
+cat VERSION        <span class="c"># 应与上方 tag 版本一致</span>
+
+<span class="c"># 3. 服务启动后在本机自检（本地自签证书加 -k）</span>
+curl -sk https://127.0.0.1:8766/v1/health</code></pre>
+        </div>
+
+        <aside class="start-side">
+          <h3>安装前请了解的 4 件事</h3>
+          <ul class="check-list">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span><b>安卓后台保活设置</b>：首次打开授予麦克风与通知权限；在国产定制系统（小米/红米/华为/OPPO/vivo 等）中建议同时允许「自启动」并加入电池优化白名单，避免系统激进省电限制后台服务。</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span><b>模型权重边界</b>：安卓 APK 已包含端侧小模型；Mac / 桌面服务所需的大模型（如 Fun-ASR、Qwen 清洗模型）需按 <code>NOTICE.md</code> 与部署文档自行下载并遵守各自许可。桌面壳不含大模型权重。</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span><b>桌面壳签名与系统要求</b>：Windows 安装包未做商业代码签名，SmartScreen 提示时请选「更多信息 → 仍要运行」（需 WebView2，Win11 一般自带）；Linux 桌面壳需系统 Python 3 与 WebKitGTK；macOS 生产形态请按部署文档本地构建 SwiftUI 菜单栏应用。</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span><b>OTA 最后一步确认</b>：团队 OTA 推送需手机先装有 0.1.10 及以上版本；受安卓系统安全限制，非 root 手机每次安装仍需成员在手机上点一次「安装」确认。</span></li>
+          </ul>
+          <div class="side-actions">
+            <a class="btn btn-primary" href="https://github.com/symi-daguo/digital-human-corpus/tree/android-v0.1.12" target="_blank" rel="noopener">下载/浏览对应源码</a>
+            <a class="btn btn-secondary" href="https://github.com/symi-daguo/digital-human-corpus/issues" target="_blank" rel="noopener">问题反馈</a>
+          </div>
+        </aside>
+      </div>
+
+      <div class="faq-list" id="faq" style="margin-top:32px">
+        <details open>
+          <summary>下载安装后为什么还要在 Mac 上准备模型？</summary>
+          <p>手机 APK 已内置端侧小模型，开箱即可采集录音、本地 VAD 分段并做手机端临时转写；但高质量的日终长文本转写、声纹深度比对与大模型清洗总结主要放在 Mac 服务端完成以减轻手机发热和耗电。模型权重受各自开源协议约束且不打包进公开代码仓库，需要按 <a href="https://github.com/symi-daguo/digital-human-corpus/blob/android-v0.1.12/NOTICE.md" target="_blank" rel="noopener">NOTICE.md</a> 的官方链接自行下载一次，之后全部在本机离线运行。</p>
+        </details>
+        <details>
+          <summary>已安装旧小版本，覆盖升级到当前正式版会丢数据吗？</summary>
+          <p>只要使用同签名证书覆盖安装就不会丢。0.1.10 及以后的正式版使用同一签名证书，Android 允许同证书高版本号覆盖安装升级，完整保留本地数据库、录音、Token 与配置。请不要先卸载旧版（卸载会清空手机本地未上传的数据）——若手上是 0.1.9 或更早的包，请先对照 CHANGELOG 确认证书版本。</p>
+        </details>
+        <details>
+          <summary>手机不在家 / 不在 Mac 旁边时能用吗？</summary>
+          <p>可以使用。手机默认优先尝试局域网直连 Mac；如果配置了你自己搭建的外网中转地址，局域网不通时会自动切换到中转上传积压数据。手机不在身边时，也可以在 Mac 工作台的「手机诊断」页签远程查看采集心跳、是否被系统静音、空窗时间与运行事件。</p>
+        </details>
+        <details>
+          <summary>唤醒词、业务分流和 whisper 回退要额外付费吗？</summary>
+          <p>软件代码本身免费开源（AGPL-3.0），不收取授权费。唤醒对话默认使用本地离线模型与你自己部署的 Mac 服务；只有当你自己在设置里主动配置第三方付费 API 时，才可能产生对应服务商的调用费用，本项目默认不要求填写任何付费云端 Key。</p>
+        </details>
+      </div>
+
+      <div class="license-box" id="license">
+        <h3>开源许可与第三方组件：<span>代码 AGPL-3.0 · 模型遵循各自许可</span></h3>
+        <p>本仓库自研代码按 <b>GNU Affero General Public License v3.0（AGPL-3.0）</b> 发布：你可以免费下载、学习、修改与分发（包括商业使用），但<b>不得闭源分发</b>——复制或分发修改后的衍生作品、或基于修改后的版本向用户提供网络服务时，须按 AGPL-3.0 向接收者/用户提供完整对应源码，并保留原始版权与许可证声明。</p>
+        <p style="margin-top:10px"><b>第三方模型与组件：</b>随 APK 分发的 Silero VAD 为 MIT、声纹 ERes2Net（经 sherpa-onnx 导出）为 Apache-2.0；自行下载的 Fun-ASR-Nano 与 Qwen 模型为 Apache-2.0，SenseVoice-Small 遵循《FunASR 模型开源协议 v1.1》（需按要求署名出处与作者），可选 whisper.cpp 为 MIT。<b>唤醒词 KWS 特别说明</b>：随附 KWS 模型卡标注 Apache-2.0，但 <code>NOTICE.md</code> 提示其训练数据 WenetSpeech 相关页面涉及非商业用途条款——若用于商业分发或对上游数据授权有疑问，请向发布方确认授权、更换自训唤醒词模型，或在手机设置中关闭本地 KWS 仅用识别文本匹配唤醒词。完整清单与版权署名以仓库 <code>NOTICE.md</code> 为准。</p>
+        <div class="license-links">
+          <a href="https://github.com/symi-daguo/digital-human-corpus/blob/android-v0.1.12/LICENSE" target="_blank" rel="noopener">AGPL-3.0 LICENSE</a>
+          <a href="https://www.gnu.org/licenses/agpl-3.0.txt" target="_blank" rel="noopener">AGPL-3.0 许可全文</a>
+          <a href="https://github.com/symi-daguo/digital-human-corpus/blob/android-v0.1.12/NOTICE.md" target="_blank" rel="noopener">NOTICE.md 第三方许可明细</a>
+          <a href="https://github.com/symi-daguo/digital-human-corpus/blob/android-v0.1.12/SECURITY.md" target="_blank" rel="noopener">SECURITY.md 安全说明</a>
+          <a href="https://github.com/symi-daguo/digital-human-corpus/tree/android-v0.1.12" target="_blank" rel="noopener">v0.1.12 对应源码（固定 tag）</a>
+          <a href="https://github.com/ggml-org/whisper.cpp" target="_blank" rel="noopener">上游 whisper.cpp（MIT）</a>
+          <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">上游 sherpa-onnx</a>
+        </div>
+      </div>
+
+      <p class="trust-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"/><path d="M12 8v5M12 16.5v.5"/></svg>
+        <span>本页全部界面图均按真实界面组件绘制并使用虚构演示数据，不含任何真实录音、客户对话、IP 地址或个人隐私。合规提示：语音与声纹属于个人信息（声纹属敏感个人信息），请在取得被采集人知情同意（涉及声纹等敏感信息依法取得单独同意）后，在告知的目的与范围内处理并妥善保管。第三方名称与商标（如 Android、Home Assistant、HomeKit、KNX、GitHub 等）归各自权利人所有，本项目与相关厂商或组织无隶属、代理或官方背书关系。文中实测数值来自特定测试环境，实际表现取决于你的设备、模型与网络配置。</span>
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="5" width="2.4" height="14" rx="1.2"/><rect x="12" y="8" width="2.4" height="8" rx="1.2"/><rect x="16.5" y="3" width="2.4" height="18" rx="1.2"/></svg></span>
+        <span>数字人语音语料 <small>SYMI · 开源项目</small></span>
+      </div>
+      <nav class="footer-links" aria-label="页脚链接">
+        <a href="https://github.com/symi-daguo/digital-human-corpus" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/symi-daguo/digital-human-corpus/releases" target="_blank" rel="noopener">版本下载</a>
+        <a href="#license">许可与源码</a>
+        <a href="https://github.com/symi-daguo/digital-human-corpus/issues" target="_blank" rel="noopener">问题反馈</a>
+        <a href="#top">返回顶部</a>
+      </nav>
+    </div>
+    <div class="footer-base" style="text-align:center;align-items:center">
+      <span>© 2026 digital-human-corpus contributors · 代码开源 AGPL-3.0 · 第三方模型与组件遵循各自许可证</span>
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">苏ICP备2023018707号-5A</a>
+      <span style="opacity:.8">请在获得知情同意的设备与场景中合规采集语音，尊重个人隐私与他人权益。</span>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lbTitle" hidden>
+  <button class="lb-close" id="lbClose" type="button" aria-label="关闭预览">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <div class="lb-inner">
+    <div class="lb-frame"><img id="lbImg" src="assets/console-report.svg" alt="界面预览"></div>
+    <div class="lb-meta">
+      <div><h3 id="lbTitle">界面预览</h3><p id="lbDesc"></p></div>
+      <span class="lb-tag">界面布局示意 · 虚构演示数据</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* 顶栏状态 */
+  var header = document.getElementById('header');
+  function onScroll() {
+    if (header) header.classList.toggle('is-scrolled', window.scrollY > 12);
+  }
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* 移动端导航 */
+  var menuBtn = document.getElementById('menuBtn');
+  var siteNav = document.getElementById('siteNav');
+  function setMenu(open) {
+    if (!siteNav || !menuBtn) return;
+    siteNav.classList.toggle('is-open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+  }
+  if (menuBtn && siteNav) {
+    menuBtn.addEventListener('click', function () {
+      setMenu(!siteNav.classList.contains('is-open'));
+    });
+    siteNav.querySelectorAll('a').forEach(function (a) {
+      a.addEventListener('click', function () { setMenu(false); });
+    });
+  }
+
+  /* 截图章节 Tabs（支持方向键 / Home / End） */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tour-tab'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.tour-panel'));
+  function activateTab(tab) {
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+      t.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    var id = tab.getAttribute('aria-controls');
+    panels.forEach(function (p) {
+      var active = p.id === id;
+      p.hidden = !active;
+      p.classList.toggle('is-active', active);
+    });
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener('click', function () { activateTab(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var next = null;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (e.key === 'Home') next = tabs[0];
+      if (e.key === 'End') next = tabs[tabs.length - 1];
+      if (next) {
+        e.preventDefault();
+        next.focus();
+        activateTab(next);
+      }
+    });
+  });
+
+  /* Lightbox 灯箱 */
+  var lightbox = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lbImg');
+  var lbTitle = document.getElementById('lbTitle');
+  var lbDesc = document.getElementById('lbDesc');
+  var lbClose = document.getElementById('lbClose');
+  var lastFocus = null;
+  var closeTimer = null;
+
+  function openLightbox(src, alt, title, desc) {
+    if (!lightbox) return;
+    lastFocus = document.activeElement;
+    if (closeTimer) { window.clearTimeout(closeTimer); closeTimer = null; }
+    lbImg.src = src;
+    lbImg.alt = alt || title || '界面预览';
+    lbTitle.textContent = title || '界面预览';
+    lbDesc.textContent = desc || '';
+    lightbox.hidden = false;
+    document.body.classList.add('lb-open');
+    window.requestAnimationFrame(function () { lightbox.classList.add('is-open'); });
+    if (lbClose) lbClose.focus();
+  }
+  function closeLightbox() {
+    if (!lightbox || lightbox.hidden) return;
+    lightbox.classList.remove('is-open');
+    document.body.classList.remove('lb-open');
+    closeTimer = window.setTimeout(function () {
+      lightbox.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }, 180);
+  }
+  if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lightbox) {
+    lightbox.addEventListener('click', function (e) {
+      if (e.target === lightbox) closeLightbox();
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (lightbox && !lightbox.hidden) closeLightbox();
+      else setMenu(false);
+      return;
+    }
+    if (e.key === 'Tab' && lightbox && !lightbox.hidden) {
+      e.preventDefault();
+      if (lbClose) lbClose.focus();
+    }
+  });
+
+  /* 章节内缩略图切换 */
+  panels.forEach(function (panel) {
+    var stage = panel.querySelector('.tour-stage');
+    var stageImg = panel.querySelector('.stage-img');
+    var countEl = panel.querySelector('.stage-count');
+    var titleEl = panel.querySelector('.shot-title');
+    var descEl = panel.querySelector('.shot-desc');
+    var thumbs = Array.prototype.slice.call(panel.querySelectorAll('.thumb'));
+    function updateCount() {
+      var idx = thumbs.findIndex(function (t) { return t.classList.contains('is-active'); });
+      if (countEl && idx >= 0) countEl.textContent = (idx + 1) + ' / ' + thumbs.length;
+    }
+    updateCount();
+    thumbs.forEach(function (thumb) {
+      thumb.addEventListener('click', function () {
+        var img = thumb.querySelector('img');
+        if (!img || !stageImg || !stage) return;
+        stageImg.src = img.currentSrc || img.src;
+        stageImg.alt = img.alt.replace('缩略图', '界面示意');
+        thumbs.forEach(function (t) {
+          var active = t === thumb;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-pressed', String(active));
+        });
+        if (titleEl && thumb.getAttribute('data-title')) titleEl.textContent = thumb.getAttribute('data-title');
+        if (descEl && thumb.getAttribute('data-desc')) descEl.textContent = thumb.getAttribute('data-desc');
+        updateCount();
+      });
+    });
+    if (stage && stageImg) {
+      stage.addEventListener('click', function () {
+        var t = titleEl ? titleEl.textContent : '界面预览';
+        var d = descEl ? descEl.textContent : '';
+        openLightbox(stageImg.currentSrc || stageImg.src, stageImg.alt, t, d);
+      });
+    }
+  });
+
+  document.querySelectorAll('[data-lightbox]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var img = btn.querySelector('img');
+      if (!img) return;
+      openLightbox(img.currentSrc || img.src, img.alt, btn.getAttribute('data-title'), btn.getAttribute('data-desc'));
+    });
+  });
+
+  /* 复制命令 */
+  var copyBtn = document.getElementById('copyBtn');
+  var startCmd = document.getElementById('startCmd');
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  if (copyBtn && startCmd) {
+    copyBtn.addEventListener('click', function () {
+      var text = startCmd.innerText;
+      var label = copyBtn.querySelector('span');
+      function done() {
+        copyBtn.classList.add('is-copied');
+        if (label) label.textContent = '已复制';
+        window.setTimeout(function () {
+          copyBtn.classList.remove('is-copied');
+          if (label) label.textContent = '复制命令';
+        }, 1800);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {
+          if (legacyCopy(text)) done();
+        });
+      } else if (legacyCopy(text)) {
+        done();
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -13,7 +13,8 @@
 #   - MAJOR：不兼容的 API 变更、UI 大改
 #
 # 同步范围（单一版本线）：VERSION、Android versionName/versionCode、
-# macOS Info.plist、desktop package.json、tauri.conf.json、Cargo.toml、SKILL.md。
+# macOS Info.plist、desktop package.json、tauri.conf.json、Cargo.toml、SKILL.md、
+# 在线宣传页 docs/showcase/index.html（版本号、文件名与 Release 下载链接）。
 #
 # 警告：脚本会直接改上述文件。运行前请确认工作树干净或已备份。
 set -eo pipefail
@@ -120,6 +121,26 @@ p='skills/digital-human/SKILL.md'
 s=open(p,encoding='utf-8').read()
 s=re.sub(r'服务版本：[^（]*', f'服务版本：{v}', s, count=1)
 open(p,'w',encoding='utf-8').write(s)
+PYEOF
+
+# 6. 在线宣传页 docs/showcase/index.html（版本号、js-ver 徽标、下载文件名与 Release tag）
+python3 - "$current" "$target" <<'PYEOF'
+import re, sys
+old, new = sys.argv[1], sys.argv[2]
+p = 'docs/showcase/index.html'
+s = open(p, encoding='utf-8').read()
+s = s.replace(f'v{old}', f'v{new}')
+s = s.replace(f'DigitalHuman_{old}_', f'DigitalHuman_{new}_')
+s = re.sub(r'(<meta name="release-version" content=")[^"]+(")', rf'\g<1>{new}\g<2>', s, count=1)
+s = re.sub(r'(<span class="js-ver">)[^<]+(</span>)', rf'\g<1>{new}\g<2>', s)
+# 升版本时尚未构建上传新 Release，绝不能把旧版本的 SHA256 配到新文件名下面：
+# 先把哈希区块替换为待同步提示，发布完成后运行 tools/update-showcase-hashes.py 回填官方值。
+s = re.sub(
+    r'(<!-- HASH_BLOCK_START -->).*?(<!-- HASH_BLOCK_END -->)',
+    lambda m: m.group(1) + '\n# 新版本发布后请运行：python3 tools/update-showcase-hashes.py 同步官方大小与 SHA256\n' + m.group(2),
+    s, flags=re.S,
+)
+open(p, 'w', encoding='utf-8').write(s)
 PYEOF
 
 echo ""

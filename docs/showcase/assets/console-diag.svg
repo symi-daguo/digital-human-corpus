@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" role="img" aria-label="手机诊断与团队 OTA">
+<title>手机诊断与团队 OTA</title>
+<defs>
+  <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1324"/><stop offset="1" stop-color="#0f1c33"/></linearGradient>
+  <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2dd4a7"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+  <linearGradient id="softGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="rgba(45,212,167,0.18)"/><stop offset="1" stop-color="rgba(56,189,248,0.06)"/></linearGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#020617" flood-opacity="0.32"/></filter>
+</defs>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#eef2f7"/>
+<rect x="24" y="18" width="1392" height="864" rx="20" fill="#ffffff" stroke="#d5deeb" stroke-width="1.5" filter="url(#shadow)"/>
+<rect x="24" y="18" width="1392" height="46" rx="20" fill="#17233b"/>
+<rect x="24" y="44" width="1392" height="20" rx="0" fill="#17233b"/>
+<circle cx="52" cy="41" r="6.5" fill="#ff6b5f"/>
+<circle cx="74" cy="41" r="6.5" fill="#ffbf47"/>
+<circle cx="96" cy="41" r="6.5" fill="#3dce71"/>
+<rect x="430" y="28" width="580" height="26" rx="8" fill="#0e182b"/>
+<text x="720" y="46" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#cbd5e1" text-anchor="middle">https://&lt;你的Mac&gt;:8766/console</text>
+<text x="1396" y="45" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="700" fill="#5eead4" text-anchor="end">v0.1.12</text>
+<rect x="24" y="64" width="218" height="818" rx="0" fill="#0f1b2e"/>
+<rect x="44" y="88" width="38" height="38" rx="11" fill="#123b37"/>
+<text x="63" y="113" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="19" font-weight="700" fill="#5eead4" text-anchor="middle">语</text>
+<text x="94" y="108" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="start">数字人语料</text>
+<text x="94" y="128" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#8ea0bd" text-anchor="start">Mac 本地工作台</text>
+<text x="62" y="198" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">日报总览</text>
+<text x="62" y="254" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">原始稿对比</text>
+<text x="62" y="310" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">说话人管理</text>
+<rect x="40" y="338" width="186" height="44" rx="12" fill="#163a3c"/>
+<rect x="40" y="338" width="4" height="44" rx="2" fill="#2dd4a7"/>
+<text x="62" y="366" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#5eead4" text-anchor="start">手机诊断</text>
+<text x="62" y="422" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">业务联动</text>
+<text x="62" y="478" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">团队 OTA</text>
+<text x="62" y="534" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="400" fill="#a6b4cc" text-anchor="start">设置</text>
+<text x="48" y="842" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">数据本地存储 · AGPL-3.0</text>
+<rect x="242" y="64" width="1174" height="68" rx="0" fill="#ffffff"/>
+<line x1="242" y1="132" x2="1416" y2="132" stroke="#e6ebf3" stroke-width="1"/>
+<text x="274" y="105" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="21" font-weight="700" fill="#0f172a" text-anchor="start">手机诊断与团队 OTA</text>
+<rect x="1196" y="82" width="108" height="32" rx="16" fill="#e7f8f2"/>
+<text x="1250.0" y="102.9" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#0b7a5c" text-anchor="middle">v0.1.12</text>
+<rect x="1316" y="82" width="78" height="32" rx="16" fill="#eef3ff"/>
+<text x="1355.0" y="102.2" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="600" fill="#2f5bea" text-anchor="middle">本地服务</text>
+<rect x="1190" y="858" width="210" height="1" rx="0" fill="#ffffff"/>
+<text x="1295.0" y="858.85" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="1" font-weight="600" fill="#ffffff" text-anchor="middle"></text>
+<text x="1390" y="862" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="end">界面布局示意 · 虚构演示数据</text>
+<rect x="274" y="152" width="570" height="680" rx="16" fill="#ffffff" stroke="#e6ebf3" stroke-width="1"/>
+<text x="298" y="188" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="16" font-weight="700" fill="#0f172a" text-anchor="start">设备：门店演示手机 A（虚构）</text>
+<rect x="686" y="166" width="134" height="30" rx="15" fill="#e7f8f2"/>
+<text x="753.0" y="185.2" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="600" fill="#0b7a5c" text-anchor="middle">心跳在线 · 刚刚</text>
+<rect x="298" y="210" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="312" y="238" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">采集状态</text>
+<text x="312" y="270" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0b7a5c" text-anchor="start">采集中</text>
+<rect x="474" y="210" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="488" y="238" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">App 版本</text>
+<text x="488" y="270" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0f172a" text-anchor="start">v0.1.12</text>
+<rect x="650" y="210" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="664" y="238" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">最近落盘段</text>
+<text x="664" y="270" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0f172a" text-anchor="start">刚刚（演示）</text>
+<rect x="298" y="306" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="312" y="334" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">系统静音</text>
+<text x="312" y="366" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0b7a5c" text-anchor="start">否</text>
+<rect x="474" y="306" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="488" y="334" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">电池白名单</text>
+<text x="488" y="366" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0b7a5c" text-anchor="start">已加入</text>
+<rect x="650" y="306" width="162" height="82" rx="12" fill="#f8fafc" stroke="#eef2f7" stroke-width="1"/>
+<text x="664" y="334" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">待上传段</text>
+<text x="664" y="366" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0f172a" text-anchor="start">0 段</text>
+<text x="298" y="420" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="700" fill="#0f172a" text-anchor="start">近 24 小时采集连续性（演示时间轴）</text>
+<rect x="300" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="311" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="322" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="333" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="344" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="355" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="366" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="377" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="388" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="399" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="410" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="421" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="432" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="443" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="454" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="465" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="476" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="487" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="498" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="509" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="520" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="531" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="542" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="553" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="564" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="575" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="586" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="597" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="608" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="619" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="630" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="641" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="652" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="663" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="674" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="685" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="696" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="707" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="718" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="729" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="740" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="751" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="762" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="773" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="784" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="795" y="452" width="8" height="34" rx="3" fill="#2dd4a7"/>
+<rect x="806" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<rect x="817" y="442" width="8" height="44" rx="3" fill="#2dd4a7"/>
+<text x="298" y="514" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">绿格为心跳与落盘连续时段；若出现异常空窗，可结合事件区分环境安静或系统限制。</text>
+<text x="298" y="554" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="700" fill="#0f172a" text-anchor="start">最近运行事件（示例）</text>
+<rect x="298" y="570" width="522" height="54" rx="10" fill="#f8fafc"/>
+<text x="312" y="603" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="500" fill="#64748b" text-anchor="start">10:18:02</text>
+<text x="404" y="594" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#2f5bea" text-anchor="start">CAPTURE_RESUMED</text>
+<text x="404" y="613" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">触发在线，无缝续录</text>
+<rect x="298" y="636" width="522" height="54" rx="10" fill="#f8fafc"/>
+<text x="312" y="669" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="500" fill="#64748b" text-anchor="start">10:18:32</text>
+<text x="404" y="660" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#2f5bea" text-anchor="start">HEARTBEAT</text>
+<text x="404" y="679" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">心跳正常 · chunks 持续增长</text>
+<rect x="298" y="702" width="522" height="54" rx="10" fill="#f8fafc"/>
+<text x="312" y="735" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="500" fill="#64748b" text-anchor="start">10:19:04</text>
+<text x="404" y="726" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#2f5bea" text-anchor="start">UPLOAD_BATCH</text>
+<text x="404" y="745" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">本批上传完成（演示数据）</text>
+<rect x="862" y="152" width="528" height="680" rx="16" fill="#ffffff" stroke="#e6ebf3" stroke-width="1"/>
+<text x="886" y="188" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0f172a" text-anchor="start">团队版本推送升级（OTA）</text>
+<text x="886" y="214" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start">管理员上传一次，团队手机自动下载并校验提示安装</text>
+<rect x="886" y="232" width="480" height="96" rx="12" fill="#f4f8ff" stroke="#dbe7ff" stroke-width="1"/>
+<text x="904" y="260" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#0f172a" text-anchor="start">DigitalHuman_0.1.12_arm64.apk</text>
+<text x="904" y="286" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start">Release 正式签名 · 支持覆盖安装升级</text>
+<text x="904" y="310" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#0b7a5c" text-anchor="start">SHA256 148dedbd750e46aa…（与官方 Release 一致）</text>
+<rect x="886" y="342" width="128" height="30" rx="15" fill="#e7f8f2"/>
+<text x="950.0" y="361.2" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="600" fill="#0b7a5c" text-anchor="middle">SHA256 已核对</text>
+<rect x="1024" y="342" width="128" height="30" rx="15" fill="#e7f8f2"/>
+<text x="1088.0" y="361.2" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="600" fill="#0b7a5c" text-anchor="middle">签名证书一致</text>
+<rect x="1162" y="342" width="120" height="30" rx="15" fill="#eef3ff"/>
+<text x="1222.0" y="361.2" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="600" fill="#2f5bea" text-anchor="middle">Range 断点续传</text>
+<rect x="886" y="392" width="480" height="56" rx="12" fill="#f8fafc"/>
+<text x="904" y="426" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start">推送总开关</text>
+<text x="1210" y="426" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12" font-weight="400" fill="#64748b" text-anchor="start">演示未开启（默认关闭）</text>
+<rect x="1296" y="406" width="54" height="28" rx="14" fill="#cbd5e1"/>
+<circle cx="1310" cy="420" r="11" fill="#ffffff"/>
+<circle cx="908" cy="492" r="17" fill="#e7f8f2"/>
+<text x="908" y="498" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" font-weight="700" fill="#0b7a5c" text-anchor="middle">1</text>
+<text x="940" y="490" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="start">后台上传正式 APK</text>
+<text x="940" y="516" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start">流式写盘，服务端自动读取版本号并算哈希</text>
+<circle cx="908" cy="580" r="17" fill="#e7f8f2"/>
+<text x="908" y="586" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" font-weight="700" fill="#0b7a5c" text-anchor="middle">2</text>
+<text x="940" y="578" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="start">手机心跳收到指令</text>
+<text x="940" y="604" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start">支持断点续传与流量开关；SHA256 与签名双校验</text>
+<circle cx="908" cy="668" r="17" fill="#e7f8f2"/>
+<text x="908" y="674" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" font-weight="700" fill="#0b7a5c" text-anchor="middle">3</text>
+<text x="940" y="666" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="start">成员点一次安装确认</text>
+<text x="940" y="692" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start">非 root 安卓安全要求，覆盖安装保留 App 数据</text>
+</svg>

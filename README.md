@@ -4,7 +4,9 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.1.12**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端版本一致）。
+**当前版本：0.1.12**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+
+> **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
 > **发布说明**：Android 0.1.12 安装包（arm64）在 Release **`android-v0.1.12`**，Windows / Linux 桌面壳在 **`desktop-v0.1.12`**（均与主线 `0.1.12` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧小版本 Release 在发布新版本后清理，只保留当前版本，避免误下载。
 >
