@@ -29,7 +29,8 @@
 | `silero_vad.onnx` | 语音活动检测 | 2.2M | 仓库已含（`app/app/src/main/assets/`） |
 | `audio_tagging` | 非人声过滤 | 247M | YAMNet / AST |
 | `Qwen3.5-4B-4bit` | 文本清洗 / 日报 / 对话 | 2.9G | HuggingFace（mlx-community） |
-| `ming-3.0-tts-0.5b-mlx` | 语音播报（可选） | 1.5G | HuggingFace（inclusionAI） |
+| `ming-3.0-tts-0.5b-mlx` | 语音播报（可选，常驻子进程空闲自动释放内存） | 1.5G | HuggingFace（inclusionAI） |
+| `sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25` | 日终精修 ASR（可选，日终 `auto` 优先；未装自动用 Fun-ASR-Nano） | 约 0.96G（解压后） | `k2-fsa/sherpa-onnx` Release（命令见 `server/README.md` 模型下载节） |
 
 **判据**：`ls ~/Library/Application\ Support/DigitalHuman/models/` 能看到上表目录。
 
@@ -189,7 +190,7 @@ Windows / Linux / Intel Mac 可选两条路：
 | 处理不启动 | 处在定时窗口外 | `tools/agg-mode.sh status`，需要即时处理就切 `realtime` |
 | 后台二三十分钟无内容，打开 App 后又出现 | 旧版暂停未冲刷 VAD / 暂停恢复后 VAD 状态错乱、系统后台静音麦克风、或窗口外原始稿被旧稿覆盖 | 升级到 `0.1.8` 及以上；在 Mac 工作台「手机诊断」页查看手机心跳、静音/卡死事件与时间轴空窗（无需手机在电脑旁） |
 | 窗口外能看到段但看不到文字 | 服务端窗口外只落库不跑完整管线 | `0.1.8` 起手机本地 ASR 临时稿随段上传并即时拼入 `raw_transcript`；正式清洗与声纹分离仍在聚合窗口或达到批量大小时执行 |
-| 播报没声音 | Ming 未装 | 正常，会退回 `say`；检查系统音量 |
+| 播报没声音 | Ming 未装或 worker 超时 | 正常会自动回退 `say` 出声；Ming 首次冷启需数秒加载，后续每句热合成约 1.5～2.5 秒，空闲 120 秒自动退出释放内存（日志 `tts worker stopped` 属正常回收） |
 | 内存占用高 | 实时模式下 mlx 常驻约 1.6GB | 平时用 `tools/agg-mode.sh window` |
 
 ---

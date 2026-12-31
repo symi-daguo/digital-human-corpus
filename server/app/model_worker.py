@@ -17,6 +17,28 @@ import traceback
 from pathlib import Path
 
 
+def _apply_cfg_sync(req: dict, config, asr) -> bool:
+    """把父进程随请求带来的热配置同步到 worker 子进程，有变化时返回 True 并清 ASR 识别器缓存。"""
+    changed = False
+    for k, v in (req.get("cfg_sync") or {}).items():
+        if hasattr(config, k) and getattr(config, k) != v:
+            if k in ("FUNASR_NANO_DIR", "SENSEVOICE_DIR"):
+                v = Path(v)
+            setattr(config, k, v)
+            changed = True
+    hotwords = req.get("hotwords")
+    if hotwords is not None and hotwords != config.ASR_HOTWORDS:
+        config.ASR_HOTWORDS = hotwords
+        changed = True
+    prompt = req.get("asr_prompt")
+    if prompt is not None and prompt != config.ASR_PROMPT:
+        config.ASR_PROMPT = prompt
+        changed = True
+    if changed:
+        asr.invalidate()
+    return changed
+
+
 def main() -> int:
     os.environ["DH_MODEL_WORKER"] = "1"
     proto = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
@@ -31,14 +53,7 @@ def main() -> int:
         if op == "tag":
             return audio_tagging.local_is_speech(Path(req["wav"]))
         if op == "asr":
-            hotwords = req.get("hotwords")
-            prompt = req.get("asr_prompt")
-            if hotwords is not None and hotwords != config.ASR_HOTWORDS:
-                config.ASR_HOTWORDS = hotwords
-                asr.invalidate()
-            if prompt is not None and prompt != config.ASR_PROMPT:
-                config.ASR_PROMPT = prompt
-                asr.invalidate()
+            _apply_cfg_sync(req, config, asr)
             return asr.local_transcribe(Path(req["wav"]), req.get("stage", "incremental"))
         if op == "embed":
             return voiceprint.local_embed(Path(req["wav"]))

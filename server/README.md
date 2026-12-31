@@ -19,7 +19,7 @@ FastAPI 单服务：接收手机准实时增量上传的音频（段落落盘即
 │ ① 非人声检测   AudioTagging(Zipformer/AudioSet 527 类)             │
 │                is_speech=0 → 跳过转写，不进日报/语料               │
 │ ② 两级 ASR     增量轮 SenseVoice-Small int8（58x 实时）            │
-│                日终轮 Fun-ASR-Nano int8 + 热词（语义纠错）          │
+│           日终轮 auto：Qwen3-ASR（未装回退 Fun-ASR-Nano）+ 热词        │
 │                whisper.cpp 仅作加载失败兜底                        │
 │ ③ 说话人聚类   SpeakerEmbeddingManager 增量贪心聚类                 │
 │                标签：本人/具名/甲/乙/丙…，持久化到 speaker 表       │
@@ -55,7 +55,8 @@ FastAPI 单服务：接收手机准实时增量上传的音频（段落落盘即
 | whisper-cli | 1.9.2 | `/opt/homebrew/bin/whisper-cli`（2026-09-04 起降为兜底后端） |
 | whisper large-v3-turbo | 已下载（1.6GB） | `server/models/ggml-large-v3-turbo.bin` |
 | SenseVoice-Small int8 | 已下载 | `server/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`（增量轮，57x 实时。**不要换成 2025-09-09 版**，实测更差，见下方 A/B） |
-| Fun-ASR-Nano int8（max1024） | 已下载 | `server/models/FunASR-nano-onnx`（日终轮；LLM 必须用 max1024 版，512 上下文 >20s 音频空输出） |
+| Qwen3-ASR-0.6B int8 | 推荐 | `$DH_MODEL_DIR/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25`（日终 `auto` 优先，原生支持逗号热词、多语种） |
+| Fun-ASR-Nano int8（max1024） | 备选 | `$DH_MODEL_DIR/FunASR-nano-onnx`（Qwen3-ASR 未安装时自动回退；LLM 必须用 max1024 版） |
 | 声纹 ERes2Net (200k) | 已下载（39.6MB） | `server/models/speaker_ecapa.onnx` |
 | AudioTagging Zipformer | 已下载（259MB） | `server/models/audio_tagging/` |
 | mlx-lm server | 0.32.2 | OpenAI 兼容 API `http://127.0.0.1:1235/v1` |
@@ -109,6 +110,18 @@ pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 
 ```bash
 mkdir -p models
+
+# Qwen3-ASR-0.6B int8（0.2.0 起推荐的日终精修模型，sherpa-onnx 原生推理，无需 PyTorch）
+# 压缩包约 879MB，官方 SHA256: 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
+# 解压到 $DH_MODEL_DIR 下（生产 env.local 里 DH_MODEL_DIR 通常指向数据根目录的 models/）
+MODELS_DIR="${DH_MODEL_DIR:-$HOME/Library/Application Support/DigitalHuman/models}"
+mkdir -p "$MODELS_DIR"
+curl -fL --retry 2 -o /tmp/qwen3-asr.tar.bz2 \
+  https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+echo "393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96  /tmp/qwen3-asr.tar.bz2" | shasum -a 256 -c -
+tar -xjf /tmp/qwen3-asr.tar.bz2 -C "$MODELS_DIR" && rm -f /tmp/qwen3-asr.tar.bz2
+# 解压后目录内含 conv_frontend.onnx / encoder.int8.onnx / decoder.int8.onnx / tokenizer/
+# 无需在 env.local 指定路径即可被 DH_ASR_BACKEND_FINAL=auto 自动识别。
 
 # 声纹：3D-Speaker ERes2Net base 200k 说话人版（39.6MB）
 # 注意 tag 是官方拼写错误的 speaker-recongition-models（recognition 拼成 recongition）
@@ -397,7 +410,7 @@ openssl x509 -in cert.pem -noout -fingerprint -sha256
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查（App 探测 ping） |
 | PUT | `/api/upload/{segId}?device=&install=` | 上传一个 WAV 段（同 (install, segId) 幂等覆盖）。`install` 是客户端 `install_id`，服务端据此分配设备 `slot` 并把段落 id 映射为全局 id（见下） |
-| POST | `/api/done/{date}?final=0\|1` | 触发处理管线：`final=0` 增量（ASR + LLM 都跑，不重转不删音频），`final=1` 日终（全段 Fun-ASR-Nano 重转 + LLM + 删音频）。省略参数按增量处理（向后兼容） |
+| POST | `/api/done/{date}?final=0\|1` | 触发处理管线：`final=0` 增量（ASR + LLM 都跑，不重转不删音频），`final=1` 日终（全段日终后端（默认 `auto` Qwen3-ASR 优先，未装回退 Fun-ASR-Nano）重转 + LLM + 删音频）。省略参数按增量处理（向后兼容） |
 | GET | `/api/report/{date}` | 日报 JSON（含 `markers` 与确定性「重要时刻」卡片） |
 | POST | `/api/mark/{date}` | 标记此刻：`{"t":"HH:MM(:SS)","note":"可选≤120字"}`，落 `data/markers/{date}.json`，日报呈现「重要时刻」卡片（不依赖 LLM） |
 | POST | `/api/pair` | 配对：multipart 上传 ≥30s 录音注册具名声纹（name 空 = 本人） |
@@ -455,7 +468,7 @@ openssl x509 -in cert.pem -noout -fingerprint -sha256
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `file` | 是 | 音频文件。16kHz 单声道 PCM WAV 直接入模型；其余格式（mp3/m4a/ogg/非 16k 等）经 ffmpeg（若安装）→ afconvert（macOS 自带）转码归一；都不可用或解码失败返回 400。单请求上限 30MB |
-| `model` | 否 | 模型名。名称含 `final` / `funasr` / `fun-asr` 走 final 级后端（Fun-ASR-Nano，语义纠错）；其余（含空串）走 incremental 级后端（SenseVoice-Small，准实时出稿） |
+| `model` | 否 | 模型名。名称含 `final` / `funasr` / `fun-asr` 走 final 级后端（默认 `auto`：Qwen3-ASR 优先，未装回退 Fun-ASR-Nano）；其余（含空串）走 incremental 级后端（SenseVoice-Small，准实时出稿） |
 | `response_format` | 否 | 仅接收并忽略；本端点固定返回 JSON |
 | `language` | 否 | 仅接收并忽略；语言守卫沿用 ASR 模块既有配置 |
 
@@ -804,72 +817,29 @@ Hermes（含 HA 实时数据）
 
 ### TTS 后端
 
-`DH_TTS_BACKEND` 可选 `auto` / `ming` / `piper` / `say` / `edge`：
+`DH_TTS_BACKEND` 可选 `auto` / `ming` / `piper` / `say` / `edge`（默认 `auto`）；
+实时对话另由 `DH_TTS_FAST_BACKEND`（`auto` / `ming` / `say`，默认 `auto`）控制：
 
-- **`auto`（默认）的探测顺序是 Piper → macOS `say` → edge-tts —— 不含 ming**。
-  ming 只能**显式**配 `DH_TTS_BACKEND=ming` 才会启用。
-- 本机生产 **2026-10-26 实测生效的是 ming**（`DH_TTS_BACKEND=ming`，
-  模型 `ming-3.0-tts-0.5b-mlx`，MLX 0.5B 8bit），产物经 `afconvert` 转 16k 单声道。
+- **`auto`（默认）**：优先用 **Ming-3.0-tts-0.5B**（模型就绪时），不可用时按 `piper` → `say` → `edge` 回退，保证「播报不会哑」。
+- **Ming 常驻子进程模式（0.2.0 起）**：
+  - 旧版每次合成起一个新子进程加载 1.5GB 权重（约 4s 冷启），导致实时对话退回系统 `say` 机器人音；
+    现在改为常驻 worker 子进程（`python -m app.tts --serve-worker`），权重只加载一次，
+    **后续每句热合成实测约 1.4～2.5 秒**（RTF 约 0.43～0.47），对话与日报都能用自然中文女声。
+  - **内存回收**：worker 空闲超过 `DH_TTS_IDLE_SEC`（默认 **120** 秒）自动整进程退出，
+    由操作系统完整收回约 1.9GB 内存（日志输出 `tts worker stopped (idle>...s), memory released`）；
+    连续合成期间内存稳定在约 1.9GB 不上涨。模型在独立子进程运行，**主服务进程不加载模型**（实测主进程 footprint 约 70～120MB）。
+  - **看门狗与回退**：管道通信超时（随字数伸缩）或 worker 异常退出时，立即杀掉该 worker 释放内存并回退到下一可用后端（`say` 等）。
+  - 显式设 `DH_TTS_FAST_BACKEND=say` 可让实时对话回到零等待秒出声的系统音。
+- **可选声音参考克隆**：仅当 `DH_TTS_REF_AUDIO`（本地 WAV 路径）与 `DH_TTS_REF_TEXT`（该音频原文）**成对配置**时才传给 Ming；
+  只填其中一个不会启用（避免 `mlx_audio` 在未提供 `ref_text` 时自动联网下载额外的 Whisper 识别模型）。
 
-**分工是刻意的，不是降级**（`tts.backend(fast=)`）：
+**长文本合成耗时与字数成正比**（热加载后按 RTF 约 0.45 估算，整段长文本仍需线性耗时）：
 
-| 场景 | 走哪条 | 为什么 |
-|---|---|---|
-| 实时对话（`fast=True`） | **macOS `say`** | ming 每次要起子进程加载 1.5GB 权重（3~4 秒），对话回复只有几十字，等 4 秒才出声体验很差 |
-| 长文本合成（日报播报、`/api/tts/synthesize`） | **ming** | 低频、能等，换取更好的发音鲁棒性 |
-
-> 显式配了 `ming` 但撞上对话场景时，代码会**照样改走 `say` 并在日志里说明一次**
-> （`TTS fast 路径跳过 ming（对话要低延迟），改用系统 say`），
-> 不会为了「配置即生效」让对话慢 4 秒。
-
-**合成耗时与字数成正比**（2026-10-26 实测）：
-
-| 输入 | 产出 | 耗时 |
-|---|---|---|
-| 51 字 | 394,496 字节 | **12.20 秒** |
-| 839 字 | 4,750,976 字节 | **148.34 秒** |
-| 1420 字 | 8,621,696 字节 | **173 秒** |
-
-约**每千字 120 秒**（首次还要算模型加载）。服务端自己的超时是
-`max(60, 字数 × 2.5)` 秒 —— **调用方给的超时必须按这个量级给**，
-否则长文本必然失败（工作台侧就因为默认 60 秒在 1421 字讲稿上失败过，改成了 300 秒）。
-
-> 另一个实测坑：**llm 后端正在加载时会拖慢 ming**。
-> 2026-10-26 10:09 的一次 28 字合成在 LLM 拉起 Qwen3.5-4B 的同时超时失败（503），
-> 紧接着重试 2 个字 7.7 秒就过了 —— 同一个后端、同一份代码。
-> 合成高峰与 LLM 加载撞在一起时偶发 503，重试即可，不必改代码。
+> 调用方超时需按长文本量级给足；若合成高峰与本地 LLM 加载同时发生导致偶发失败，重试或稍后合成即可。
 
 > 声音名的坑：`say -v Eddy`（Flo / Grandma 同理）属 Apple「新奇声音」，
 > 未下载时**退出码 0、不报错，但输出 0.02 秒空音频**，手机端表现为「点了没反应」。
 > 默认声音写死 `Tingting`（经典中文女声，系统自带）。
-
-**产物能真播出来（2026-10-26 手机实测）**：
-
-`/api/tts/synthesize` 的产物推上 Android 手机后用系统播放器播放，
-确认「不是只有文件、是真的在出声」：
-
-| 判据 | 读数 |
-|---|---|
-| 合成耗时 | 839 字 → 148.34 秒 / 4,750,976 字节 |
-| 手机系统媒体库独立读数 | `duration=148340`（ms）—— 与合成侧精确一致 |
-| 系统音频层 | `AudioTrack state:started`、`usage=USAGE_MEDIA`、`sampleRate=16000`、`channelMask=0x1`（单声道） |
-| 播放器界面 | 进度 `00:48 / 02:28`（2:28 = 148 秒），进度条在走 |
-
-采样率与声道数与产物头**逐项对得上**，说明播的确实是这份 WAV，
-而不是别的音源。复现命令：
-
-```bash
-D=<设备号>
-adb -s $D push out.wav /sdcard/Download/
-adb -s $D shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/out.wav"
-adb -s $D shell "content query --uri content://media/external/audio/media --projection _id:duration --where \"_data like '%out.wav'\""
-# 必须带 -p 指定播放器包，否则系统弹「选择打开方式」，无人点击就永远不播
-adb -s $D shell "am start -a android.intent.action.VIEW -d 'content://media/external/audio/media/<id>' -t 'audio/*' -p com.miui.player --grant-read-uri-permission"
-adb -s $D shell dumpsys audio | grep "state:started"
-```
-
-> 判据用**系统音频层**的 `state:started`，不要用播放器的 `position` ——
-> MIUI 播放器走「车机模式」会话，`position` 常驻 0，拿它判会误判成「没在播」。
 
 ### 唤醒词
 
@@ -893,6 +863,13 @@ adb -s $D shell dumpsys audio | grep "state:started"
 |---|---|---|
 | `DH_HERMES_BASE_URL` | `http://127.0.0.1:9876` | Hermes 语音接收服务地址 |
 | `DH_HERMES_TIMEOUT` | `30` | 超时后降级纯 AI |
+| `DH_ASR_BACKEND_FINAL` | `auto` | 日终后端：auto / qwen3_asr / funasr_nano / sensevoice / whisper（热生效） |
+| `DH_QWEN3_ASR_DIR` | 空（用默认目录） | Qwen3-ASR int8 模型目录（热生效） |
+| `DH_QWEN3_ASR_MAX_TOKENS` | `256` | Qwen3-ASR 单段最大输出 token（热生效） |
+| `DH_QWEN3_ASR_MAX_TOTAL_LEN` | `512` | Qwen3-ASR KV cache 上限（热生效） |
+| `DH_TTS_FAST_BACKEND` | `auto` | 实时对话 TTS 后端：auto / ming / say（热生效） |
+| `DH_TTS_IDLE_SEC` | `120` | TTS 子进程空闲释放秒数（热生效） |
+| `DH_TTS_REF_AUDIO` / `DH_TTS_REF_TEXT` | 空 | 可选声音参考克隆路径与原文，须成对配置（热生效） |
 | `DH_TTS_VOICE` | `Tingting` | macOS 声音名 |
 | `DH_TTS_RATE` | `200` | 语速 |
 | `DH_TALK_TTL_SEC` | `120` | 一轮有效期（超时自动回收音频） |
@@ -983,7 +960,7 @@ data/
 | 7 | SQLite 单例连接跨线程共享 | 加 `RLock` + `_query`/`_query_one`/`_write`（锁覆盖 execute+fetch） | **8 写线程×60 次 + 8 读线程 = 480 行，0 错误，无 `database is locked`** |
 | 8 | 注册声纹未同步 `speaker` 表 | `register_user` 同时调 `replace_speaker_embedding("本人", emb)` | centroid 被覆盖且总数不变 |
 | 9 | `vad.py` / `is_user()` 死代码 | 已删除 | grep 确认无残留引用 |
-| 10 | `DH_ASR_BACKEND=qwen3_asr` 桩代码 | 已删除（含 config 中的开关） | 无 `qwen_asr` 依赖声明，启用即报错 → 移除 |
+| 10 | 旧 `DH_ASR_BACKEND=qwen3_asr` PyTorch 桩代码 | 已移除 | 早期依赖未声明的 `qwen_asr` 包 → 移除（注：0.2.0 新增的 `qwen3_asr` 走的是 `sherpa-onnx` 原生 ONNX 推理，不需要 `qwen_asr` 包，与此无关） |
 
 顺带清理：`config` 删 `CLIP_DIR` / `VAD_MODEL`，`main` 删未用 import，
 `pipeline` 的 `create_task` 加模块级强引用 set 防 GC，`routes` 的 token 比较改 `secrets.compare_digest`。
@@ -1004,7 +981,7 @@ data/
 
 ## whisper.cpp 回退 ASR（默认关闭，0.1.12 加资源护栏）
 
-默认主链路是 SenseVoice（增量）与 Fun-ASR-Nano（日终）+ 行业词表。`whisper-cli` 仅作为**可选兜底**：
+默认主链路是 SenseVoice（增量）与日终 auto 后端（Qwen3-ASR 优先，未装回退 Fun-ASR-Nano）+ 行业词表。`whisper-cli` 仅作为**可选兜底**：
 ① 主后端加载失败时回退；② 主后端把中文误判成日语/韩语时强制 `-l zh` 重转（语言守卫）。
 本机 bundle 内不预装其二进制或模型，按需配置 `DH_WHISPER_BIN` 与 `DH_WHISPER_MODEL` 后启用。
 

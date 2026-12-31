@@ -2,8 +2,8 @@
 
 两级后端（2026-09-04 起，按调用 stage 分发）：
 - incremental：SenseVoice-Small int8 —— 58x 实时，准实时增量轮秒级出稿。
-- final：Fun-ASR-Nano int8（max_token_1024）+ 热词 —— LLM 架构，语义纠错
-  （「生死位」→「生死未卜」）与专名热词命中都优于 whisper。
+- final：默认 auto（有 Qwen3-ASR 模型则用 Qwen3-ASR-0.6B int8 + 逗号热词，
+  否则平滑回退 Fun-ASR-Nano）—— 实测 Qwen3-ASR 长段完整不复读、英文专名准。
 - whisper_cpp：回退后端。任一新后端加载失败自动落回，管线不断。
 
 历史备注：曾预留 qwen3-asr 分支，但依赖（qwen_asr）从未声明、实现从未验证，
@@ -153,32 +153,84 @@ def transcribe(wav_path: Path, stage: str = "incremental") -> str:
     return model_rpc.call_asr(wav_path, stage, local_transcribe)
 
 
+def _qwen3_files() -> list[Path]:
+    d = config.qwen3_asr_dir()
+    return [
+        d / "conv_frontend.onnx",
+        d / "encoder.int8.onnx",
+        d / "decoder.int8.onnx",
+        d / "tokenizer" / "vocab.json",
+        d / "tokenizer" / "merges.txt",
+    ]
+
+
+def _qwen3_ready() -> bool:
+    """Qwen3-ASR 必需文件齐全且非空（sherpa-onnx 部分 tokenizer 缺文件会在 C++ 层直接退进程）。"""
+    try:
+        return all(p.is_file() and p.stat().st_size > 0 for p in _qwen3_files())
+    except OSError:
+        return False
+
+
+def _hotwords_csv() -> str:
+    """配置层热词空格分隔 → sherpa-onnx 要求的逗号分隔。
+
+    旧版直接把空格串传给 from_funasr_nano 的 hotwords（官方要求逗号分隔），
+    整串被当成一个词导致热词基本失效（2026-12-31 实测抓出）。
+    """
+    return ",".join(w for w in (config.ASR_HOTWORDS or "").split() if w)
+
+
+def _resolve_backend(stage: str) -> str:
+    """解析实际生效的后端名（auto 在此落定）。"""
+    raw = (config.ASR_BACKEND_FINAL if stage == "final"
+           else config.ASR_BACKEND_INCREMENTAL) or ""
+    raw = raw.strip().lower()
+    if raw == "auto":
+        return "qwen3_asr" if _qwen3_ready() else "funasr_nano"
+    return raw
+
+
 def _transcribe_raw(wav_path: Path, stage: str = "incremental") -> str:
     """按 stage 选后端转写。stage ∈ {incremental, final}。
 
     语言守卫：主后端结果含假名/谚文（误判成日/韩语）时，先用 whisper.cpp
-    （-l zh 强制中文词表）重转一次；whisper 也拿不出结果才保留原结果，
-    由调用方（pipeline）决定丢弃。
+    （-l zh 强制中文词表）重转一次；whisper 也拿不出结果才保留原结果。
+
+    回退链：qwen3_asr 模型缺失/加载失败自动回退 funasr_nano，再回退 whisper.cpp，
+    保证只装了旧模型的老用户升级后照常出终稿。
     """
-    backend = (config.ASR_BACKEND_FINAL if stage == "final"
-               else config.ASR_BACKEND_INCREMENTAL)
-    fn = {
+    backend = _resolve_backend(stage)
+    table = {
         "sensevoice": _transcribe_sensevoice,
         "funasr_nano": _transcribe_funasr_nano,
+        "qwen3_asr": _transcribe_qwen3_asr,
         "whisper": _transcribe_whisper_cpp,
-    }.get(backend)
-    if fn is None:
-        log.error("unknown ASR backend %r, falling back to whisper", backend)
-        return _transcribe_whisper_cpp(wav_path)
-    if backend in _failed:
-        return _transcribe_whisper_cpp(wav_path)
-    text = fn(wav_path)
+    }
+    tried: list[str] = []
+
+    def run_one(b: str) -> str | None:
+        if b in tried:
+            return None
+        tried.append(b)
+        fn = table.get(b)
+        if fn is None or b in _failed:
+            return None
+        return fn(wav_path)
+
+    text = run_one(backend)
     if text is None:
-        return _transcribe_whisper_cpp(wav_path)
+        chain = (["funasr_nano", "qwen3_asr", "whisper"] if stage == "final"
+                 else ["sensevoice", "funasr_nano", "whisper"])
+        for alt_b in chain:
+            if alt_b == "qwen3_asr" and not _qwen3_ready():
+                continue
+            text = run_one(alt_b)
+            if text is not None:
+                break
+    if text is None:
+        text = _transcribe_whisper_cpp(wav_path)
     if text and looks_non_zh_en(text) and backend != "whisper":
-        # 回退后端未配置时这次重试必然返回空。逐段 WARNING 会随实时采集刷屏
-        # （实测 8 行/分钟，且下游 pipeline 的丢弃告警与它一比一成对，纯重复）。
-        # 此时降为 debug，由调用方（pipeline）按批汇总上报丢弃段数。
         if not config.WHISPER_MODEL:
             log.debug("ASR backend %s produced non zh/en text (%r); "
                       "whisper fallback unconfigured, keep original",
@@ -321,7 +373,8 @@ def _transcribe_funasr_nano(wav_path: Path) -> str | None:
             embedding=str(d / "embedding.int8.onnx"),
             tokenizer=str(d / "Qwen3-0.6B"),
             num_threads=4, language=config.ASR_LANGUAGE,
-            hotwords=config.ASR_HOTWORDS,
+            hotwords=_hotwords_csv(),
+            max_new_tokens=256,
         )
     rec = _recognizer("funasr_nano", build)
     return _decode(rec, wav_path) if rec is not None else None
@@ -345,6 +398,44 @@ def _wav_rms(path: Path) -> float | None:
         return math.sqrt(sum(v * v for v in sample) / len(sample))
     except Exception:
         return None
+
+
+def _transcribe_qwen3_asr(wav_path: Path) -> str | None:
+    """Qwen3-ASR-0.6B int8（sherpa-onnx 原生支持）——日终精修新后端。
+
+    2026-12-31 本机同音频实测对比 Fun-ASR-Nano 与 SenseVoice：
+    - Fun-ASR-Nano 在嘈杂/歌曲段出现「九九九…」「我的我的…」自回归死循环把后半句挤掉，
+      加载 RSS 约 2.29GB、峰值 2.57GB；
+    - SenseVoice 51 秒长段吞成十余字，静音幻觉「我。」；
+    - Qwen3-ASR 长段完整不吞字、无无限复读；配逗号热词后英文缩写（KNX/Matter/HomeKit）全对；
+      纯静音与纯噪声输出空串无幻觉；原生 30 种语言。
+    - 单实例冷加载 RSS 约 1.5GB（比 Fun-ASR-Nano 低约 0.8GB），典型 ≤15s 段约 1.5~1.8GB；
+      在 model_worker 子进程内运行、空闲整进程退出，闲置内存 0MB。
+
+    它是离线自回归模型（非流式、无词级时间戳），默认用于 final 日终；
+    incremental 增量轮继续默认用 SenseVoice 保持秒级快稿。
+    """
+    if not _qwen3_ready():
+        log.warning("qwen3_asr model files incomplete under %s", config.qwen3_asr_dir())
+        _failed.add("qwen3_asr")
+        return None
+    d = config.qwen3_asr_dir()
+
+    def build():
+        import sherpa_onnx
+        return sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
+            conv_frontend=str(d / "conv_frontend.onnx"),
+            encoder=str(d / "encoder.int8.onnx"),
+            decoder=str(d / "decoder.int8.onnx"),
+            tokenizer=str(d / "tokenizer"),
+            num_threads=4, provider="cpu", debug=False,
+            max_total_len=config.QWEN3_ASR_MAX_TOTAL_LEN,
+            max_new_tokens=config.QWEN3_ASR_MAX_TOKENS,
+            temperature=1e-6, top_p=0.8, seed=42,
+            hotwords=_hotwords_csv(),
+        )
+    rec = _recognizer("qwen3_asr", build)
+    return _decode(rec, wav_path) if rec is not None else None
 
 
 def _transcribe_whisper_cpp(wav_path: Path) -> str:

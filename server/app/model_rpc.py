@@ -110,17 +110,44 @@ def _call(op: str, payload: dict):
         return resp.get("result")
 
 
+def _payload_asr(wav_path: Path, stage: str) -> dict:
+    """打包 ASR 请求及热配置快照（子进程据此同步热切换的后端与模型目录）。"""
+    return {
+        "op": "asr",
+        "wav": str(wav_path),
+        "stage": stage,
+        "hotwords": config.ASR_HOTWORDS,
+        "asr_prompt": config.ASR_PROMPT,
+        "cfg_sync": {
+            "ASR_BACKEND_INCREMENTAL": config.ASR_BACKEND_INCREMENTAL,
+            "ASR_BACKEND_FINAL": config.ASR_BACKEND_FINAL,
+            "QWEN3_ASR_DIR": config.QWEN3_ASR_DIR,
+            "QWEN3_ASR_MAX_TOKENS": config.QWEN3_ASR_MAX_TOKENS,
+            "QWEN3_ASR_MAX_TOTAL_LEN": config.QWEN3_ASR_MAX_TOTAL_LEN,
+            "FUNASR_NANO_DIR": str(config.FUNASR_NANO_DIR),
+            "SENSEVOICE_DIR": str(config.SENSEVOICE_DIR),
+        },
+    }
+
+
 def call_asr(wav_path: Path, stage: str, fallback):
-    try:
-        return _call("asr", {
-            "wav": str(wav_path),
-            "stage": stage,
-            "hotwords": config.ASR_HOTWORDS,
-            "asr_prompt": config.ASR_PROMPT,
-        }) or ""
-    except Exception as e:
-        log.warning("model worker ASR unavailable (%s); in-process fallback", e)
-        return fallback(wav_path, stage)
+    """在隔离 model_worker 子进程中转写，子进程异常时重拉重试一次。
+
+    安全约束（2026-12-31 加）：worker 连续不可用时**不再回退到父进程内加载大模型**——
+    那会让 FastAPI 主服务进程瞬间吃进 1.5~2.5GB 模型 RSS，且进程内释放不干净。
+    重试仍失败则返回空串并记 warning：pipeline 对 final 重转遇空保留增量稿、对增量遇空
+    延后重试，原 wav 不丢、主进程保持轻量。fallback 参数保留仅为兼容旧签名。
+    """
+    for attempt in (1, 2):
+        try:
+            res = _call("asr", _payload_asr(wav_path, stage))
+            return res or ""
+        except Exception as e:
+            log.warning("model worker ASR failed (attempt %d/2): %s", attempt, e)
+            with _lock:
+                _stop_locked(f"asr failed attempt {attempt}")
+    log.warning("model worker ASR unavailable after retry; return empty to protect main process memory")
+    return ""
 
 
 def call_tag(wav_path: Path, fallback):

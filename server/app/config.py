@@ -175,7 +175,7 @@ DESKTOP_HTTP_PORT = int(os.environ.get("DH_DESKTOP_HTTP_PORT", "8767"))
 # 任一后端加载失败自动回退 whisper.cpp，管线不断。
 # 可选后端：sensevoice / funasr_nano / whisper
 ASR_BACKEND_INCREMENTAL = os.environ.get("DH_ASR_BACKEND_INCREMENTAL", "sensevoice")
-ASR_BACKEND_FINAL = os.environ.get("DH_ASR_BACKEND_FINAL", "funasr_nano")
+ASR_BACKEND_FINAL = os.environ.get("DH_ASR_BACKEND_FINAL", "auto")
 
 # 日终轮是否用终稿后端把当天全部人声段重转写一遍。
 # 增量轮转过的段不会重跑（processed=1），若不重写，日终日报会永远停留在
@@ -189,6 +189,9 @@ except ValueError:
 
 WHISPER_CPP_BIN = os.environ.get("DH_WHISPER_BIN", "whisper-cli")
 WHISPER_MODEL = os.environ.get("DH_WHISPER_MODEL", "")
+QWEN3_ASR_DIR = os.environ.get("DH_QWEN3_ASR_DIR", "")
+QWEN3_ASR_MAX_TOKENS = max(32, min(512, int(os.environ.get("DH_QWEN3_ASR_MAX_TOKENS", "256"))))
+QWEN3_ASR_MAX_TOTAL_LEN = max(256, min(1024, int(os.environ.get("DH_QWEN3_ASR_MAX_TOTAL_LEN", "512"))))
 ASR_LANGUAGE = "zh"
 # ASR 术语引导（whisper initial prompt）由下方「行业词表」块统一组装：
 # 用户自定义的 DH_ASR_PROMPT 会被保留并拼接行业词，不要在这里重复读它。
@@ -201,6 +204,12 @@ ASR_LANGUAGE = "zh"
 
 # ---- 两级 ASR 模型路径（sherpa-onnx int8，ModelScope 下载） ----
 # SenseVoice-Small：多语种 + 情感/事件标签，自带标点与 ITN，58x 实时。
+def qwen3_asr_dir() -> Path:
+    """Qwen3-ASR 模型目录：未显式指定时落到 MODEL_DIR 下默认目录名（延迟解析 MODEL_DIR）。"""
+    raw = (QWEN3_ASR_DIR or "").strip()
+    return Path(raw) if raw else Path(MODEL_DIR) / "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"
+
+
 SENSEVOICE_DIR = Path(os.environ.get(
     "DH_SENSEVOICE_DIR",
     str(Path(__file__).resolve().parent.parent / "models"
@@ -800,6 +809,10 @@ TALK_OWNER_GATE = os.environ.get("DH_TALK_OWNER_GATE", "off").strip().lower()
 # 实测本机（2026-09-10）未装 Piper 也未装 edge-tts，落到 macOS 原生 say，
 # 音质可接受且零依赖，保证实时链路当天可跑通。
 TTS_BACKEND = os.environ.get("DH_TTS_BACKEND", "auto").strip().lower()
+TTS_FAST_BACKEND = os.environ.get("DH_TTS_FAST_BACKEND", "auto").strip().lower()
+TTS_IDLE_SEC = max(15, int(os.environ.get("DH_TTS_IDLE_SEC", "120")))
+TTS_REF_AUDIO = os.environ.get("DH_TTS_REF_AUDIO", "").strip()
+TTS_REF_TEXT = os.environ.get("DH_TTS_REF_TEXT", "").strip()
 
 # 单条播报文本的字数上限（2026-09-10 加）。语音助手回复正常在 10~70 字，
 # 超过 120 字说明**要么模型跑偏、要么把注入的上下文吐回来了**——
@@ -1116,11 +1129,22 @@ CONFIG_SCHEMA: list[dict] = [
                      {"value": "whisper", "label": "whisper.cpp（兜底）"}],
          "help": "手机每半小时推一轮时用的后端，要快。"},
         {"name": "DH_ASR_BACKEND_FINAL", "label": "日终轮后端", "type": "choice", "hot": True,
-         "default": "funasr_nano",   # 同上，对应第 135 行的兜底值
-         "options": [{"value": "funasr_nano", "label": "Fun-ASR-Nano（准，支持热词）"},
+         "default": "auto",
+         "options": [{"value": "auto", "label": "自动（优先 Qwen3-ASR，未安装则用 Fun-ASR-Nano）"},
+                     {"value": "qwen3_asr", "label": "Qwen3-ASR-0.6B（长段完整不复读、中英混说强）"},
+                     {"value": "funasr_nano", "label": "Fun-ASR-Nano（支持热词）"},
                      {"value": "sensevoice", "label": "SenseVoice（快）"},
                      {"value": "whisper", "label": "whisper.cpp（兜底）"}],
-         "help": "每天 17:30 出终稿时用的后端，要准。"},
+         "help": "每天出终稿时用的后端。「自动」在 Qwen3-ASR 模型文件齐全时优先用它，缺失时平滑回退 Fun-ASR-Nano。"},
+        {"name": "DH_QWEN3_ASR_DIR", "label": "Qwen3-ASR 模型目录", "type": "text", "hot": True,
+         "default": "",
+         "help": "含 conv_frontend.onnx / encoder.int8.onnx / decoder.int8.onnx / tokenizer 的目录；留空默认 MODEL_DIR 下默认目录名。"},
+        {"name": "DH_QWEN3_ASR_MAX_TOKENS", "label": "Qwen3-ASR 单段最大输出 token", "type": "int", "hot": True,
+         "default": "256", "min": 32, "max": 512,
+         "help": "限制自回归生成长度上限，防极端输入失控；30 秒内中文段 256 足够。"},
+        {"name": "DH_QWEN3_ASR_MAX_TOTAL_LEN", "label": "Qwen3-ASR KV 缓存上限", "type": "int", "hot": True,
+         "default": "512", "min": 256, "max": 1024,
+         "help": "KV cache 序列上限；调小可降低长段内存峰值，默认 512 匹配手机 30 秒内分段。"},
         {"name": "DH_ASR_FINAL_REWRITE", "label": "日终全段重转", "type": "bool", "hot": True,
          "default": "1",
          "help": "关掉的话日报会一直停留在增量轮的质量上。"},
@@ -1180,15 +1204,29 @@ CONFIG_SCHEMA: list[dict] = [
          "default": "30", "min": 1, "max": 120, "step": 1,
          "help": "超时后自动降级为纯 AI 回答，不让手机端干等。"},
         {"name": "DH_TTS_BACKEND", "label": "语音合成后端", "type": "select", "hot": True,
-         "default": "ming",
-         "options": [["ming", "Ming-3.0-tts（发音最准，首次加载约 4 秒）"],
-                     ["auto", "自动（Ming → Piper → 系统 say → Edge）"],
-                     ["say", "macOS 系统声音（即说出声，机器人音）"],
+         "default": "auto",
+         "options": [["auto", "自动（优先 Ming 常驻子进程，失败回落 Piper / say / Edge）"],
+                     ["ming", "Ming-3.0-tts（自然女声，数字英文准，空闲自动释放内存）"],
+                     ["say", "macOS 系统声音（即说出声，机器人音，零模型内存）"],
                      ["piper", "Piper（需自行安装）"],
                      ["edge", "Edge TTS（需联网）"]],
-         "help": "Ming 是蚂蚁开源的 0.5B 语音模型（MIT），发音鲁棒性排开源第一，"
-                 "数字与英文专名念得对；代价是首次加载约 4 秒、常驻约 1.9GB。"
-                 "不确定就选「自动」——模型缺失会自动回落，播报不会哑。"},
+         "help": "Ming 改为常驻子进程：权重只加载一次，后续每句热合成约 1.5 秒，空闲超时整进程退出归还内存。"
+                 "模型缺失或超时自动回退，播报不会哑。"},
+        {"name": "DH_TTS_FAST_BACKEND", "label": "实时对话播报后端", "type": "select", "hot": True,
+         "default": "auto",
+         "options": [["auto", "自动（Ming 可用时用 Ming 自然女声，异常回退系统 say）"],
+                     ["ming", "强制 Ming"],
+                     ["say", "系统 say（对话零等待秒出声）"]],
+         "help": "控制对话回复音色。默认 auto 让对话不再退回系统机器人音。"},
+        {"name": "DH_TTS_IDLE_SEC", "label": "TTS 子进程空闲释放（秒）", "type": "int", "hot": True,
+         "default": "120", "min": 15, "max": 3600,
+         "help": "超过该秒数没有合成任务时自动关闭 Ming worker 子进程，完整回收约 1.9GB 内存。"},
+        {"name": "DH_TTS_REF_AUDIO", "label": "声音参考音频路径（可选）", "type": "text", "hot": True,
+         "default": "",
+         "help": "可选：本地参考人声 WAV 路径。必须与「参考音频文本」成对填写才启用，避免自动联网下载额外识别模型。"},
+        {"name": "DH_TTS_REF_TEXT", "label": "参考音频对应文本（可选）", "type": "text", "hot": True,
+         "default": "",
+         "help": "参考音频里说的原文；与声音参考音频路径成对配置。默认留空使用 Ming 内置音色。"},
         {"name": "DH_TTS_VOICE", "label": "播报声音", "type": "text", "hot": True,
          "default": "Tingting",
          "help": "macOS 系统中文声音名（Tingting 婷婷 / Sandy / Shelley）。"
@@ -1402,6 +1440,7 @@ def _apply_env() -> None:
     global LLM_BASE_URL, LLM_MODEL, LLM_BACKEND, LLM_SERVED_ID, LLM_PROVIDER, LLM_PROTOCOL
     global LLM_API_KEY, LLM_TIMEOUT, LLM_PROXY
     global ASR_BACKEND_INCREMENTAL, ASR_BACKEND_FINAL, ASR_FINAL_REWRITE
+    global QWEN3_ASR_DIR, QWEN3_ASR_MAX_TOKENS, QWEN3_ASR_MAX_TOTAL_LEN
     global HOTWORD_MAX, SELF_LABEL, SELF_ALIASES
     global VOICEPRINT_THRESHOLD, NAMED_VOICEPRINT_THRESHOLD, SELF_VOICEPRINT_THRESHOLD, AUDIO_TAGGING_SPEECH_THRESHOLD
     global WHISPER_CPP_BIN, WHISPER_MODEL, WHISPER_TIMEOUT, WHISPER_THREADS, WHISPER_MIN_RMS
@@ -1411,7 +1450,7 @@ def _apply_env() -> None:
     global TALK_LOOP_HITS, TALK_LOOP_WINDOW, TALK_LOOP_COOLDOWN, TALK_LOOP_SIMILARITY
     global TALK_SESSION_TURNS, TALK_OWNER_GATE
     global TTS_BACKEND, TTS_VOICE, TTS_RATE, PIPER_BIN, PIPER_MODEL
-    global TTS_MING_DIR, TTS_MING_LANG
+    global TTS_MING_DIR, TTS_MING_LANG, TTS_FAST_BACKEND, TTS_IDLE_SEC, TTS_REF_AUDIO, TTS_REF_TEXT
     global TALK_ALIASES, _talk_alias_flat
     global AUTO_DISPATCH, AUTO_DISPATCH_MAX_RETRY, AUTO_DISPATCH_TIMEOUT
     global WORKBENCH_BASE_URL, WORKBENCH_API_KEY, WORKBENCH_TENANT_ID, WORKBENCH_TENANT_MAP_RAW, WORKBENCH_TIMEOUT
@@ -1431,7 +1470,10 @@ def _apply_env() -> None:
     LLM_PROXY = os.environ.get("DH_HTTPS_PROXY", "").strip()
 
     ASR_BACKEND_INCREMENTAL = os.environ.get("DH_ASR_BACKEND_INCREMENTAL", "sensevoice")
-    ASR_BACKEND_FINAL = os.environ.get("DH_ASR_BACKEND_FINAL", "funasr_nano")
+    ASR_BACKEND_FINAL = os.environ.get("DH_ASR_BACKEND_FINAL", "auto")
+    QWEN3_ASR_DIR = os.environ.get("DH_QWEN3_ASR_DIR", "")
+    QWEN3_ASR_MAX_TOKENS = max(32, min(512, int(os.environ.get("DH_QWEN3_ASR_MAX_TOKENS", "256"))))
+    QWEN3_ASR_MAX_TOTAL_LEN = max(256, min(1024, int(os.environ.get("DH_QWEN3_ASR_MAX_TOTAL_LEN", "512"))))
     ASR_FINAL_REWRITE = os.environ.get("DH_ASR_FINAL_REWRITE", "1") == "1"
     HOTWORD_MAX = int(os.environ.get("DH_HOTWORD_MAX", "30"))
     SUMMARY_MIN_INTERVAL = int(os.environ.get("DH_SUMMARY_MIN_INTERVAL", "600"))
@@ -1482,6 +1524,10 @@ def _apply_env() -> None:
     TALK_SESSION_TURNS = int(os.environ.get("DH_TALK_SESSION_TURNS", "6"))
     TALK_OWNER_GATE = os.environ.get("DH_TALK_OWNER_GATE", "off").strip().lower()
     TTS_BACKEND = os.environ.get("DH_TTS_BACKEND", "auto").strip().lower()
+    TTS_FAST_BACKEND = os.environ.get("DH_TTS_FAST_BACKEND", "auto").strip().lower()
+    TTS_IDLE_SEC = max(15, int(os.environ.get("DH_TTS_IDLE_SEC", "120")))
+    TTS_REF_AUDIO = os.environ.get("DH_TTS_REF_AUDIO", "").strip()
+    TTS_REF_TEXT = os.environ.get("DH_TTS_REF_TEXT", "").strip()
     TTS_MAX_CHARS = int(os.environ.get("DH_TTS_MAX_CHARS", "120"))
     TTS_VOICE = os.environ.get("DH_TTS_VOICE", "Tingting").strip()
     TTS_RATE = int(os.environ.get("DH_TTS_RATE", "200"))

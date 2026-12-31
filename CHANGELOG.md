@@ -5,6 +5,46 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.0] - 2026-12-31
+
+### 新增与改进
+
+- **日终 ASR 接入 Qwen3-ASR-0.6B int8（`sherpa-onnx` 原生后端）**：
+  - 基于现有 `sherpa-onnx >=2.0.4` 的 `OfflineRecognizer.from_qwen3_asr` 推理，**零新增 Python 依赖、不依赖 PyTorch**，Windows / macOS / Linux 一致支持。
+  - `DH_ASR_BACKEND_FINAL` 默认改为 **`auto`**：模型目录（默认 `$DH_MODEL_DIR/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25`，可用 `DH_QWEN3_ASR_DIR` 指定）必需文件齐全时优先使用 Qwen3-ASR；**未安装模型时自动回退 Fun-ASR-Nano**，老用户升级后无感兼容。
+  - 新增热配置 `DH_QWEN3_ASR_MAX_TOKENS`（默认 256，按段限制输出上限防失控）、`DH_QWEN3_ASR_MAX_TOTAL_LEN`（默认 512，控制 KV cache 内存占用），均可在工作台「设置 → 转写」热修改。
+  - 增量轮默认仍为 `SenseVoice-Small`（秒级快稿不变）；Qwen3-ASR 为离线自回归精修后端（非流式、无词级时间戳）。
+- **TTS 改为 Ming 常驻 worker 子进程（`tts.py` 自承载 worker 入口，零新增代码文件）**：
+  - 权重在 worker 子进程内只加载一次、连续多句复用，解决旧版「每句新起进程冷加载 1.5GB 导致实时对话退回 `say` 机器人音」的痛点；实测热态每句合成 **1.4～2.5 秒**（RTF 约 0.43～0.47）。
+  - **空闲整进程退出回收**：worker 空闲超过 `DH_TTS_IDLE_SEC`（默认 **120 秒**，热配置）自动关闭，OS 完整收回约 1.9GB 内存；接入原有后台 `tts.reap_idle()` 定时钩子。
+  - **看门狗与永不哑声**：父进程管道通信带超时保护，worker 卡死或异常立即终止子进程释放内存并自动回退 `say` 等下一可用后端；`_ming_ready` 改为纯文件查找不触发主进程导入 MLX 库，保持主服务轻量。
+  - 新增 `DH_TTS_FAST_BACKEND`（实时对话播报后端，默认 `auto` 优先 Ming 自然女声，可选 `say` 秒出声）与可选声音参考克隆 `DH_TTS_REF_AUDIO` / `DH_TTS_REF_TEXT`（**必须成对填写才启用**，避免 `mlx_audio` 自动联网拉取外部 Whisper 模型）。
+
+### 修复
+
+- **修复 `Fun-ASR-Nano` 热词分隔符不匹配**：配置层 `DH_ASR_HOTWORDS` 为空格分隔，但 `sherpa-onnx` 的 `from_funasr_nano` 参数要求**逗号分隔**，旧版直接传空格串导致整串被当成单个词、热词基本失效。现统一由 `_hotwords_csv()` 转换（Qwen3-ASR 同样使用逗号热词），并为 Fun-ASR-Nano 限定生成 token 上限。
+- **修复模型子进程热切换后端不生效**：`model_rpc` 请求新增 `cfg_sync` 快照（后端选择、Qwen3 参数、模型目录）与热词同步给 `model_worker`，变更时自动清识别器缓存重建，无需重启 worker 子进程。
+- **防止子进程异常时把大模型回退加载进主服务进程**：`model_rpc.call_asr` 在 worker 连续两次不可用（如 C++ 层直接退进程导致 EOF）时不再回退到主进程内加载模型，改为返回空串并记 warning（`pipeline` 对日终重转保留增量稿、对增量延后重试，原始 wav 不丢），保护主服务内存稳定。
+- 跨平台 WAV 转换补充纯 `numpy` + `wave` 重采样回退（无 `afconvert` 环境也可统一输出 16kHz 单声道 16bit WAV）。
+
+### 本机候选模型实测取舍（避坑记录）
+
+以下候选均在本机真实跑过，因未达「更低内存、更小体积、更好效果」标准而**不引入仓库依赖**：
+
+- `Kokoro-82M` int8 中文模型：Mac CPU RTF 实测约 0.68～0.95，纯词表前端对 `KNX`、`HomeKit` 词表外缩写直接跳过（OOV），且不支撑声音克隆。
+- `MOSS-TTS-Nano-100M` ONNX 版：官方宣传 0.1B 轻量，但本机 CPU 实测峰值 RSS 约 **6.8GB**，贪心解码下出现不触发停止、单句跑满 30 秒上限耗时约 38 秒的情况。
+- `Ming-3.0-tts-tiny`：名称带 tiny，实际为 **7.9B-A1.3B MoE** 架构，4bit 量化权重实测约 **6.3GB**，不符合轻量目标。
+
+### 验证（Mac 生产 + Android 真机实测）
+
+- **同音频 ASR 对比**：
+  - 现有 Fun-ASR-Nano 在 22.8s / 51s 测试段出现「九九九…」「我的我的…」自回归死循环（输出至 token 耗尽挤掉后半句），加载 RSS 约 **2.29GB**；SenseVoice 在 51s 段吞成十余字、纯静音幻觉「我。」。
+  - Qwen3-ASR 同段完整输出不陷入死循环、纯静音与纯噪声输出为空；配标准大小写英文热词后 `KNX` / `Matter` / `HomeKit` 输出正确；单实例冷加载 RSS 约 **1.5GB**。
+  - **Android 真机现场原声实测**（22.4s 音频）：增量 SenseVoice 把 英文单词 `GitHub` 误识为 `get up`；Qwen3-ASR 正确识别出 `GitHub` 且中文正文断句与同音错字更少。
+- **自动化测试**：Python 单元测试 **94 项全部通过**（新增 8 项后端护栏与热词回归测试）；推送与 TTS 自检脚本 `check_push_and_tts.py` **37/37 通过**；Android `testDebugUnitTest` 与 release 构建通过。
+- **Mac 生产 0.2.0 实测**：HTTP 接口 `/api/tts/synthesize` 首句冷启后连续两句耗时 **2.46s / 1.61s**；默认 `DH_TTS_IDLE_SEC=120` 到期日志实测输出 `tts worker stopped (idle>120s), memory released` 且子进程退出无残留；主服务进程跑完 TTS 与多轮真机转写后 `footprint` 保持约 **69～118MB**（模型均在独立子进程）；运行日志无 ERROR 刷屏与 Traceback。
+- **Android 真机（0.2.0 / versionCode 158，同正式签名覆盖安装）实测**：覆盖安装数据与配置保留，覆盖前旧会话最后一段自动补传成功，新旧段号连续衔接无跳号；连续切换全部底部页签、深滑设置页、切外部系统 App、回桌面 20 秒期间进程 PID 不变、`recordLoop` 新增为 0、无 `FATAL` 崩溃、前台服务 `isForeground=true`；向 Mac 上报 `0.2.0` 遥测心跳正常，新会话音频段连续落库并完成转写。
+
 ## [0.1.12] — 2026-12-28
 
 补齐 whisper.cpp 可选回退的内存与防幻觉护栏，修复手动对话被中断后采集不恢复的问题，并为构建默认瘦身（只出 arm64 安装包）。

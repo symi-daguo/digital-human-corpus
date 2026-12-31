@@ -4,11 +4,11 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.1.12**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+**当前版本：0.2.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
 
 > **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
-> **发布说明**：Android 0.1.12 安装包（arm64）在 Release **`android-v0.1.12`**，Windows / Linux 桌面壳在 **`desktop-v0.1.12`**（均与主线 `0.1.12` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧小版本 Release 在发布新版本后清理，只保留当前版本，避免误下载。
+> **发布说明**：Android 0.2.0 安装包（arm64）在 Release **`android-v0.2.0`**，Windows / Linux 桌面壳在 **`desktop-v0.2.0`**（均与主线 `0.2.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
 >
 > **本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。**
 
@@ -87,8 +87,9 @@ digital-human-corpus/
 | `silero_vad.onnx` | 2.2 MB | VAD | ✅ 已入库 |
 | `Qwen3.5-4B-4bit`（MLX） | 2.9 GB | **Mac 主清洗 / 总结模型**（mlx-lm，端口 1235） | ❌ 不入库 |
 | 端侧 GGUF 清洗模型（2.1 GB 级） | ~2 GB | **手机 / 端侧推荐 GGUF 模型**（llama.cpp，端口 1239） | ❌ 不入库，需自行准备 |
-| `Ming-3.0-tts-0.5B`（MLX 8bit） | — | 日报语音播报（可选，不装则退回系统 `say`） | ❌ 不入库 |
-| `Fun-ASR-Nano-2512` | 2.1 GB | Mac 端日终轮 ASR（可选，热词 / 更准） | ❌ 不入库 |
+| `Ming-3.0-tts-0.5B`（MLX 8bit） | 约 1.5 GB | 本地 TTS 主后端（常驻子进程热加载，空闲 120s 自动退出释放内存；不装则退回系统 `say`） | ❌ 不入库 |
+| `Qwen3-ASR-0.6B`（int8 ONNX） | 约 0.96 GB | **Mac 日终轮首选 ASR**（Apache-2.0，`auto` 模式模型齐全时优先；长段完整、英文混说与多语种强） | ❌ 不入库 |
+| `Fun-ASR-Nano-2512` | 约 1 GB | Mac 日终轮备选 ASR（`Qwen3-ASR` 未安装时 `auto` 自动回退使用） | ❌ 不入库 |
 
 > 声纹模型因单文件 37.8 MB 过大，仓库以 11 个分片保存在 **`tools/model-parts/speaker/`**（不放进打包目录 `assets/`，避免模型与分片被重复打进 APK）。
 > 克隆后先执行 `bash tools/restore-speaker-model.sh` 还原完整文件，**脚本会校验 SHA256**
@@ -147,6 +148,7 @@ cd server && pip install -r requirements.txt
 #    - SenseVoice-Small int8（ASR）
 #    - Qwen3.5-4B-4bit（MLX LLM，Mac 主模型）
 #    - Ming-3.0-tts-0.5B（TTS，可选；不装则退回系统 say）
+#    - Qwen3-ASR-0.6B int8 ONNX（日终精修 ASR，可选；不装则自动用 Fun-ASR-Nano）
 
 # 4) 构建并安装菜单栏应用（自动装到 /Applications）
 cd ../macapp && ./Scripts/build.sh
@@ -211,7 +213,7 @@ Windows 端本地 LLM 需要另行安装 llama.cpp 的 `llama-server.exe` 并下
 | 采集时间段 | 手机设置 | 只在营业时间录，其余自动停 |
 | 上传网络 | 手机设置 | 「仅 WiFi」或「WiFi + 流量」，离线期间不丢，回到网络自动补传 |
 | 处理时机 | Mac 工作台 | 定时（默认 13:00 / 17:45）或攒满 N 段，也可切成实时 |
-| 播报音色 | Mac 设置 | Ming（高音质但慢）或系统 say（快） |
+| 播报音色 | Mac 设置 | Ming 常驻子进程（自然女声，热态每句约 1.5～2.5s，空闲自动释放内存）或系统 say（秒出声） |
 | 配对 Token | Mac「配对」/ 工作台设置 | 首次启动随机生成，可一键轮换；手机设置页填入相同的值 |
 
 **每天你会得到**：
@@ -263,13 +265,13 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 | --- | --- |
 | Android | Kotlin 2.5.0 / AGP 9.5.3 / compileSdk 37.2 / Compose BOM 2026.12.00 / Ktor 3.6.3 / Room 2.8.5 / WorkManager 2.12.0 / sherpa-onnx AAR 2.0.4 |
 | 服务端 | Python 3.13 / FastAPI 0.168.3 / Uvicorn 0.58.0 / SQLite（默认 rollback journal 模式） |
-| ASR | sherpa-onnx 2.0.4 + SenseVoice-Small int8（离线）；Mac 可选 FunASR-Nano / whisper.cpp 兜底；Qwen3-ASR-0.6B 仅作 Mac 二遍候选 |
+| ASR | sherpa-onnx 2.0.4 + SenseVoice-Small int8（增量）；Mac 日终 `auto` 优先 Qwen3-ASR-0.6B（未装回退 Fun-ASR-Nano），可选 whisper.cpp 兜底 |
 | VAD | Silero VAD |
 | 声纹 | ERes2Net base 200k（3D-Speaker，512 维 ONNX，经 sherpa-onnx 推理） |
 | LLM（Mac） | Qwen3.5-4B-4bit（mlx-lm 0.32.2） |
 | LLM（手机 / 端侧） | llama.cpp + GGUF（由外部拉起，自备模型） |
 | LLM（通用 GGUF） | llama.cpp `llama-server`（Mac / Linux / Windows 可配置） |
-| TTS | Ming-3.0-tts-0.5B（MLX）/ macOS say |
+| TTS | Ming-3.0-tts-0.5B（MLX 常驻子进程，空闲自动回收）/ macOS say（回退） |
 | Mac 壳 | SwiftUI（菜单栏） |
 | 桌面壳 | Tauri 2 + Rust（Windows / Linux，UI 由服务端 `/console` 渲染） |
 
@@ -277,12 +279,12 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 
 | 环节 | 手机端 | Mac 端 | 为什么分开 |
 | --- | --- | --- | --- |
-| ASR | SenseVoice-Small **int8 ONNX（228MB）**，sherpa-onnx 推理 | SenseVoice-Small 增量 + FunASR-Nano 终稿（可选） | 手机内存/体积受限，228MB 是端侧可行上限；Mac 有统一内存可跑更准的模型 |
+| ASR | SenseVoice-Small **int8 ONNX（228MB）**，sherpa-onnx 推理 | SenseVoice-Small 增量 + Qwen3-ASR 日终（auto，未装回退 Fun-ASR-Nano） | 手机内存/体积受限，228MB 是端侧可行上限；Mac 端模型放独立子进程运行、空闲整进程退出 |
 | LLM 清洗 | 端侧 GGUF 模型（llama.cpp，32K 上下文） | Qwen3.5-4B-4bit（2.9GB，mlx-lm） | 按端侧资源分别选型：手机侧重体积与内存，Mac 侧重速度与效果；手机端由本机 llama-server 1239 提供 |
-| TTS | 无（手机只采集） | Ming-3.0-tts-0.5B 或系统 say | 播报在 Mac 端 |
+| TTS | 无（手机只采集） | Ming-3.0-tts-0.5B 常驻子进程或系统 say | 播报在 Mac 端，模型不占主服务进程内存 |
 
 - 手机端 SenseVoice int8 是**推理模型，不能微调**；行业词的补救在文本层做（行业术语表与同音错字映射，由清洗模型纠正）。
-- Mac 端可选 **Fun-ASR-Nano-2512**（Apache-2.0，原生支持 hotwords 热词）；模型目录需包含 `vocab.json` 与 `merges.txt`（缺任一文件时自动降级为保留增量转写，不会中断服务）。
+- Mac 日终后端默认 `DH_ASR_BACKEND_FINAL=auto`：优先使用 **Qwen3-ASR-0.6B int8**（Apache-2.0，经 `sherpa-onnx` 原生推理，不依赖 PyTorch；需目录含 `conv_frontend.onnx`、`encoder.int8.onnx`、`decoder.int8.onnx` 与 `tokenizer/`），模型缺失时自动回退 **Fun-ASR-Nano-2512**。热词在配置层以空格分隔填写，服务端统一转成模型要求的逗号分隔传入；建议写 5～10 个真专名（英文专名用标准大小写如 `KNX`、`Matter`），不要塞行业通用词。模型只在 `model_worker` 子进程内运行，空闲自动退出，主服务进程不加载模型。
 - **算力选档**：`/api/capability` 以「配置了可用模型」判 `compute`，窗口外 LLM 进程退出也不会让手机误判 `storage`；手机本机 llama-server 未启动时跳过本地清洗且不消耗重试次数。手机设置页可填任意 Mac / Windows / Linux 服务端地址、端口与 Token，局域网不通时可自动走可选外网中转；算力模式在设置页可选（自动 / 仅本机 / 优先 Mac），保存即生效。
 - **长音频引擎回收**：>12s 音频转写后标记重建，在长音频 / 满 100 次 / Native 内存高水位时重建 ASR 与声纹引擎，控制内存峰值。
 - **OpenAI 兼容 ASR 端点**：`POST /v1/audio/transcriptions`（兼容 `/audio/transcriptions`，Bearer DH Token，30MB 上限，非 16k 单声道 WAV 自动转码），免鉴权探活 `GET /v1/health`、`GET /health`；详见 `server/README.md`。
@@ -345,7 +347,7 @@ bash tools/check-version.sh
 
 # 2) 服务存活（本地自签证书加 -k）
 curl -sk https://127.0.0.1:8766/v1/health
-# 期望：{"ok":true,"status":"ok","version":"0.1.12"}
+# 期望：{"ok":true,"status":"ok","version":"0.2.0"}
 
 # 3) 单元测试
 PYTHONPATH=server python3 -m unittest discover -s server/tests

@@ -1,41 +1,29 @@
 """TTS：把 Hermes 回复合成为 16kHz 单声道 WAV，供手机端直接播放。
 
-四级后端（`auto` 模式按顺序探测，取第一个可用的）：
+后端与调度（0.2.0 起改为「常驻子进程 + 空闲退出」）：
 
-0. **ming**     —— 蚂蚁 Ming-3.0-tts-0.5B（MLX 8bit，MIT，2026-10-22 接入）。
-                   **发音鲁棒性第一**（Artificial Analysis 93.2% 并列第一），
-                   专治「数字 / 英文专名念错」。实测 RTF 0.60、峰值内存 1.9GB。
-1. **piper**    —— 音质尚可、可离线。需要 `DH_PIPER_BIN` + `DH_PIPER_MODEL` 都指到
-                   真实文件（模型是 .onnx + .onnx.json 一对）。
-2. **say**      —— macOS 原生 `say` + `afconvert`，零依赖。**没装 ming 时的默认后端**。
-3. **edge**     —— 需要 `pip install edge-tts`（走微软在线接口，需联网）。
+1. **ming** —— 蚂蚁 Ming-3.0-tts-0.5B（MLX 8bit，MIT）。
+   旧版每次合成新起一个进程，每句都要重新加载 1.5GB 权重（约 4s），导致实时对话
+   等不起退回 `say` 机器人音；而进程内 `del` 又释放不掉 MLX 显存（2026-10-22 实测）。
+   现改为 **常驻 worker 子进程**（`python -m app.tts --serve-worker`）：
+   - 权重在 worker 子进程内只加载一次，后续句子热合成实测每句约 1.4~1.9s（RTF ~0.45）；
+   - worker 空闲超过 `DH_TTS_IDLE_SEC`（默认 120s）由 `reap_idle()` 整进程关闭，
+     macOS 完整回收约 1.9GB 内存（子进程退出 OS 必收回，无残留）；
+   - 管道通信带超时看门狗：worker 卡死或异常立即杀子进程并回退下一后端，绝不哑声或卡主服务；
+   - 可选声音参考克隆：仅当 `DH_TTS_REF_AUDIO` 与 `DH_TTS_REF_TEXT` 成对填写时传入，
+     避免 mlx_audio 在未给 ref_text 时联网下载额外 Whisper 模型。
 
-> ming 的取舍：**每次合成起独立子进程**（`mlx_audio.tts.generate`），不做进程内常驻 ——
-> 「常驻 + 空闲卸载」方案 2026-10-22 实测走不通，已废弃。代价是每次冷启 3~4s 加载
-> 1.5GB 权重；合成 RTF 0.60 意味着 24 秒音频约 14 秒出（含加载）。
-> 对话场景若嫌慢，把 `DH_TTS_BACKEND=say` 即可退回即时出声的机器人音。
->
-> ⚠️ 2026-12-06：原先这里描述的「空闲 `DH_TTS_MING_IDLE_UNLOAD` 秒后自动卸载」**不存在**——
-> 该配置项与设置面板上的滑块都没有任何读取点（tts.py 用的是已废弃的常量），已一并移除。
-
-## 为什么默认落到 say，而不是规格里的 Piper
-
-规格（docs/hermes-voice-conversation-2026-09-10.md §三.3）首选 Piper、兜底 Edge TTS。
-但 2026-09-10 实测本机 **两者都没安装**（`piper not found`、`edge-tts not found`），
-而实时对话链路的第一优先级是「先能出声」。`say` 随 macOS 自带、中文声音 Tingting
-音质可接受，于是把它做成**探测链里的中间层**：装上 Piper 后只要填两个配置项就能
-自动切过去，talk.py / 客户端代码一行都不用改。
-
-## 声音名的坑（实测）
-
-`say -v Eddy`（Flo / Grandma / Grandpa 同理）属于 Apple 的「新奇声音」，未下载时
-`say` **退出码 0、不报错，但输出 0.02 秒的空音频**（256 帧）——手机上表现为「点了没反应」，
-极难排查。所以默认声音写死 `Tingting`（经典中文女声，系统自带）。
+2. **piper**   —— 外部 Piper 命令行（可选，需自装）。
+3. **say**     —— macOS 原生 `say` + `afconvert`（零模型内存，兜底）。
+4. **edge**    —— `edge-tts`（可选，联网）。
 """
 from __future__ import annotations
 
+import atexit
+import json
 import logging
 import os
+import time
 import shutil
 import subprocess
 import sys
@@ -79,72 +67,190 @@ def _ming_dir() -> Path:
 
 
 def _ming_ready() -> bool:
-    """模型文件齐 + mlx-audio 可导入，才算可用。"""
+    """模型权重存在 + mlx_audio 包可找到（用 PathFinder 纯文件查找，不把 MLX 库加载进主进程）。"""
     d = _ming_dir()
     if not (d / "model.safetensors").is_file():
         return False
     try:
-        import mlx_audio.tts.generate  # noqa: F401
+        import importlib.machinery
+        spec = importlib.machinery.PathFinder.find_spec("mlx_audio", sys.path)
+        return spec is not None
     except Exception:
         return False
-    return True
+
+
+# ---- Ming 常驻 worker 子进程（与 ASR model_rpc 同思路：子进程活着复用热模型，退出即完整还内存） ----
+_WPROC: subprocess.Popen | None = None
+_WLOCK = threading.Lock()
+_WLAST = 0.0
+_WMETA: tuple[str, str, str] = ("", "", "")  # (model_dir, ref_audio, ref_text) 变更即重建子进程
+
+
+def _ming_cfg_key() -> tuple[str, str, str]:
+    ref_a = config.TTS_REF_AUDIO.strip()
+    ref_t = config.TTS_REF_TEXT.strip()
+    # 成对配置才启用 ref_audio；只填一个一律走内置音色（防联网拉外部 ASR）
+    pair_a, pair_t = (ref_a, ref_t) if (ref_a and ref_t and Path(ref_a).is_file()) else ("", "")
+    return (str(_ming_dir()), pair_a, pair_t)
+
+
+def _drain_worker_stderr(proc: subprocess.Popen) -> None:
+    try:
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            s = line.rstrip()
+            if s and "Audio successfully generated" not in s:
+                log.debug("tts_worker: %s", s[:300])
+    except Exception:
+        pass
+
+
+def _spawn_ming_worker() -> subprocess.Popen:
+    global _WPROC, _WMETA
+    srv = Path(__file__).resolve().parent.parent
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(srv) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    p = subprocess.Popen(
+        [sys.executable, "-u", "-m", "app.tts", "--serve-worker"],
+        cwd=str(srv),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        bufsize=1,
+        env=env,
+    )
+    threading.Thread(target=_drain_worker_stderr, args=(p,), daemon=True).start()
+    _WPROC = p
+    _WMETA = _ming_cfg_key()
+    log.info("tts worker started pid=%s", p.pid)
+    return p
+
+
+def _stop_ming_worker(reason: str) -> None:
+    global _WPROC
+    p, _WPROC = _WPROC, None
+    if p is None:
+        return
+    try:
+        if p.poll() is None:
+            try:
+                if p.stdin:
+                    p.stdin.close()
+                p.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+                try:
+                    p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait(timeout=2)
+    except Exception:
+        try:
+            p.kill()
+        except Exception:
+            pass
+    log.info("tts worker stopped (%s), memory released", reason)
+
+
+def _call_ming_worker(text: str, out_path: Path) -> bool:
+    global _WLAST
+    import selectors
+
+    timeout = max(30.0, min(180.0, len(text) * 3.0 + 25.0))
+    with _WLOCK:
+        p = _WPROC
+        if p is not None and (p.poll() is not None or _WMETA != _ming_cfg_key()):
+            _stop_ming_worker("config changed or exited")
+            p = None
+        if p is None:
+            p = _spawn_ming_worker()
+        try:
+            req = {
+                "op": "synth",
+                "text": text,
+                "out": str(out_path.resolve()),
+                "lang": config.TTS_MING_LANG or "zh",
+                "ref_audio": _WMETA[1],
+                "ref_text": _WMETA[2],
+            }
+            assert p.stdin is not None and p.stdout is not None
+            p.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
+            p.stdin.flush()
+
+            sel = selectors.DefaultSelector()
+            try:
+                sel.register(p.stdout, selectors.EVENT_READ)
+                events = sel.select(timeout=timeout)
+            finally:
+                sel.close()
+            if not events:
+                _stop_ming_worker(f"synth timeout>{timeout:.0f}s")
+                return False
+            line = p.stdout.readline()
+            if not line:
+                _stop_ming_worker("worker closed stdout unexpectedly")
+                return False
+            resp = json.loads(line)
+            _WLAST = time.monotonic()
+            if not resp.get("ok"):
+                log.warning("Ming worker 合成失败：%s", str(resp.get("error", ""))[:200])
+                return False
+            log.info("Ming TTS 合成完成（常驻 worker）：%d 字 → %.1fs", len(text), float(resp.get("sec", 0)))
+            return True
+        except Exception as e:
+            log.warning("Ming TTS worker 通信异常：%s", e)
+            _stop_ming_worker("rpc exception")
+            return False
 
 
 def _synth_ming(text: str, out_path: Path) -> bool:
-    """Ming-3.0-tts：**每次起子进程**合成，进程退出即彻底归还内存。
+    return _call_ming_worker(text, out_path)
 
-    为什么不用「进程内常驻 + 空闲卸载」——实测走不通（2026-10-22）：
-    模型 `del` 掉、`gc.collect()` + `mx.clear_cache()` 之后，
-    `mx.get_active_memory()` 仍停在 1581MB、RSS 仍 1763MB，
-    说明内部还有引用没放开，进程内根本还不掉这 1.9GB。
-    子进程方案让 OS 在退出时回收全部内存，代价是每次多花 3~4s 加载。
 
-    所以分工是：**日报播报用 ming（低频、可等），实时对话用 say（即时出声）**
-    —— 由 synthesize(..., fast=True) 区分，见 backend()。
-
-    两个实测坑：
-    1. `--lang_code zh` 必须显式传：默认 en 时同一句中文读错且慢 2.5 倍。
-    2. CLI 的 `--output` 是**目录**，产物是 `<prefix>_000.wav`。
-    """
-    tmpdir = out_path.parent / f".ming-{os.getpid()}-{abs(hash(text)) % 100000}"
-    tmpdir.mkdir(parents=True, exist_ok=True)
-    try:
-        cmd = [
-            sys.executable, "-m", "mlx_audio.tts.generate",
-            "--model", str(_ming_dir()),
-            "--text", text,
-            "--lang_code", config.TTS_MING_LANG or "zh",
-            "--output", str(tmpdir),
-            "--file_prefix", "ming",
-        ]
-        t0 = time.time()
-        r = subprocess.run(cmd, capture_output=True, text=True,
-                           timeout=max(60, int(len(text) * 2.5)))
-        if r.returncode != 0:
-            log.warning("Ming TTS 子进程失败（rc=%d）：%s",
-                        r.returncode, (r.stderr or "")[-300:].strip())
-            return False
-        produced = sorted(tmpdir.glob("*.wav"))
-        if not produced:
-            log.warning("Ming TTS 没有产出文件（text=%r）", text[:40])
-            return False
-        ok = _to_wav(produced[0], out_path)
-        log.info("Ming TTS 合成完成：%d 字 → %.1fs（含加载）", len(text), time.time() - t0)
-        return ok
-    except subprocess.TimeoutExpired:
-        log.warning("Ming TTS 超时（%d 字）", len(text))
+def prewarm() -> bool:
+    """后台预热 Ming worker（提前把权重加载好，第一句对话不用等冷加载）。"""
+    if not _ming_ready():
         return False
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix="dh-tts-warm-") as td:
+            return _call_ming_worker("嗯，好的。", Path(td) / "warm.wav")
+    except Exception:
+        return False
 
 
 def reap_idle() -> bool:
-    """历史遗留接口（进程内常驻方案已废弃，恒返回 False）。
+    """空闲超时关闭 Ming worker 子进程，让 OS 完整收回权重内存。
 
-    保留函数名是为了不让 llm.backend_window_manager 的调用点报错；
-    Ming 现在走子进程，用完即还，不需要空闲回收。
+    由 llm.py 后台窗口管理循环定时调用（原有钩子，现已接入真实逻辑）。
     """
-    return False
+    with _WLOCK:
+        p = _WPROC
+        if p is None or p.poll() is not None:
+            return False
+        if time.monotonic() - _WLAST < config.TTS_IDLE_SEC:
+            return False
+        _stop_ming_worker(f"idle>{config.TTS_IDLE_SEC:.0f}s")
+        return True
+
+
+def shutdown() -> None:
+    with _WLOCK:
+        _stop_ming_worker("process exit")
+
+
+atexit.register(shutdown)
+
+
+def _synth_with_backend(name: str, text: str, out_path: Path) -> bool:
+    if name == "ming":
+        return _synth_ming(text, out_path)
+    if name == "piper":
+        return _synth_piper(text, out_path)
+    if name == "say":
+        return _synth_say(text, out_path)
+    return _synth_edge(text, out_path)
 
 
 def _piper_ready() -> bool:
@@ -171,49 +277,31 @@ def _edge_ready() -> bool:
 
 
 def backend(fast: bool = False) -> str:
-    """返回实际生效的后端名。结果进程内缓存（配置改了要重启）。
+    """按显式配置与可用性选后端；fast=True 走实时对话策略（DH_TTS_FAST_BACKEND）。"""
+    want = (config.TTS_BACKEND or "auto").strip().lower()
+    if fast:
+        fwant = (config.TTS_FAST_BACKEND or "auto").strip().lower()
+        if want == "say" or fwant == "say":
+            return "say" if _say_ready() else (want if want != "say" else "")
+        if fwant in ("auto", "ming") and _ming_ready():
+            return "ming"
+        # fallback order for conversation
+        for cand in ("say", "piper", "edge"):
+            if cand in ("say",) and _say_ready():
+                return cand
+            if cand == "piper" and _piper_ready():
+                return cand
+            if cand == "edge" and _edge_ready():
+                return cand
+        return "say" if _say_ready() else ""
 
-    `fast=True`（实时对话）**跳过 ming**：ming 每次要起子进程加载 1.5GB 权重
-    （3~4s），而对话回复只有几十字，等 4 秒出声体验很差。对话走 say 即时出声，
-    日报播报（低频、文本长、能等）才用 ming —— 这是刻意的分工，不是降级。
-    """
-    if fast in _backend_cache:
-        return _backend_cache[fast] or ""
-
-    want = (config.TTS_BACKEND or "auto").lower()
-    if fast and want == "ming":
-        # 显式配了 ming 但这是对话场景：照样走 say，并说明一次
-        if _backend_cache.get(True) is None:
-            log.info("TTS fast 路径跳过 ming（对话要低延迟），改用系统 say")
-        want = "say"
     if want in ("ming", "piper", "say", "edge"):
-        # 显式指定：可用就用，不可用则降级并在日志里说明原因，
-        # 绝不静默返回一个「成功但没声音」的结果。
-        ready = {"ming": _ming_ready, "piper": _piper_ready,
-                 "say": _say_ready, "edge": _edge_ready}[want]
-        if ready():
-            _backend_cache[fast] = want
+        ready_map = {"ming": _ming_ready, "piper": _piper_ready, "say": _say_ready, "edge": _edge_ready}
+        if ready_map[want]():
             return want
-        log.warning("TTS 后端 %r 不可用（配置缺失或未安装），降级探测：%s",
-                    want, _fallback_reason())
-    elif want != "auto":
-        log.warning("TTS 后端配置值 %r 无法识别，按 auto 处理", want)
-
-    # ming 排最前：它是唯一能念对数字/英文专名的后端（见模块文档头）。
-    # 模型不在或 mlx-audio 没装时 _ming_ready() 返回 False，自动落到后面的链。
-    chain = (("piper", _piper_ready), ("say", _say_ready), ("edge", _edge_ready))
-    if not fast:
-        # ming 排最前：唯一能念对数字/英文专名的后端（见模块文档头）。
-        # 模型不在或 mlx-audio 没装时 _ming_ready() 返回 False，自动落到后面的链。
-        chain = (("ming", _ming_ready),) + chain
-    for name, ready in chain:
-        if ready():
-            _backend_cache[fast] = name
-            log.info("TTS 后端：%s（fast=%s）", name, fast)
-            return name
-
-    _backend_cache[fast] = ""
-    log.warning("没有可用的 TTS 后端——对话会返回文字但无声（say 缺失说明不在 macOS 上）")
+    for cand in ("ming", "piper", "say", "edge"):
+        if {"ming": _ming_ready, "piper": _piper_ready, "say": _say_ready, "edge": _edge_ready}[cand]():
+            return cand
     return ""
 
 
@@ -231,39 +319,34 @@ def reset_cache() -> None:
 
 
 def synthesize(text: str, out_path: Path, fast: bool = False) -> Path | None:
-    """合成语音，写出 16kHz 单声道 16bit WAV。失败返回 None（不抛异常）。
-
-    调用方（talk.py）拿到 None 时仍然返回文字回复——**有字无声**远好于整轮失败。
-
-    `fast=True`：实时对话场景，跳过 ming 走 say（即时出声）。见 backend()。
-    """
+    """合成语音，写出 16kHz 单声道 16bit WAV；失败自动回退下一可用后端，仍失败返回 None（不抛异常）。"""
     text = (text or "").strip()
     if not text:
         return None
-
-    name = backend(fast=fast)
-    if not name:
+    primary = backend(fast=fast)
+    if not primary:
         return None
+    order = [primary]
+    for cand in ("ming", "piper", "say", "edge"):
+        if cand not in order:
+            order.append(cand)
+    if config.TTS_BACKEND == "say":
+        order = ["say"]
+    ready_map = {"ming": _ming_ready, "piper": _piper_ready, "say": _say_ready, "edge": _edge_ready}
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if name == "ming":
-            ok = _synth_ming(text, out_path)
-        elif name == "piper":
-            ok = _synth_piper(text, out_path)
-        elif name == "say":
-            ok = _synth_say(text, out_path)
-        else:
-            ok = _synth_edge(text, out_path)
-    except Exception as e:
-        log.warning("TTS 合成异常（%s）：%s", name, e)
-        return None
-
-    if not ok or not out_path.is_file() or out_path.stat().st_size <= 44:
-        # 44 字节 = 只有 WAV 头没有采样数据，正是「新奇声音」那种静默失败的特征
-        log.warning("TTS 合成没有产出有效音频（后端=%s，文本=%r）", name, text[:40])
-        return None
-    return out_path
+    for name in order:
+        if name != primary and not ready_map[name]():
+            continue
+        try:
+            ok = _synth_with_backend(name, text, out_path)
+        except Exception as e:
+            log.warning("TTS 合成异常（%s）：%s", name, e)
+            ok = False
+        if ok and out_path.is_file() and out_path.stat().st_size > 44:
+            return out_path
+        log.warning("TTS 后端 %s 未产出有效音频，尝试下一后端", name)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -322,18 +405,38 @@ def _synth_edge(text: str, out_path: Path) -> bool:
 
 
 def _to_wav(src: Path, dst: Path) -> bool:
-    """把任意音频转成 16kHz / 单声道 / 16bit PCM WAV。
-
-    用 afconvert 而不是自己写重采样：它随 macOS 自带，且这里是整段离线转码，
-    不涉及流式延迟，没必要引入 soundfile/librosa 之类的新依赖。
-    """
-    cmd = ["afconvert", "-f", "WAVE", "-d", f"LEI16@{_TARGET_RATE}",
-           "-c", str(_TARGET_CHANNELS), str(src), str(dst)]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if r.returncode != 0:
-        log.warning("afconvert 失败：%s", (r.stderr or "").strip()[:200])
+    """把任意 16bit PCM WAV 转成 16kHz / 单声道；非 WAV 先尝试 macOS afconvert，跨平台回退纯 numpy。"""
+    import shutil as _sh
+    if _sh.which("afconvert"):
+        cmd = ["afconvert", "-f", "WAVE", "-d", f"LEI16@{_TARGET_RATE}",
+               "-c", str(_TARGET_CHANNELS), str(src), str(dst)]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if r.returncode == 0 and dst.is_file() and dst.stat().st_size > 44:
+            return True
+    # pure python + numpy fallback (worker 内部或 Linux/Windows 无 afconvert 时)
+    try:
+        import numpy as np
+        import wave
+        with wave.open(str(src), "rb") as wf:
+            sr = wf.getframerate()
+            nch = wf.getnchannels()
+            raw = wf.readframes(wf.getnframes())
+        arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+        if nch > 1:
+            arr = arr.reshape(-1, nch).mean(axis=1)
+        if sr != _TARGET_RATE and len(arr) > 1:
+            n_new = max(1, int(round(len(arr) * _TARGET_RATE / sr)))
+            arr = np.interp(np.linspace(0, len(arr) - 1, n_new), np.arange(len(arr)), arr).astype(np.float32)
+        pcm = np.clip(arr, -32768, 32767).astype(np.int16)
+        with wave.open(str(dst), "wb") as out_w:
+            out_w.setnchannels(1)
+            out_w.setsampwidth(2)
+            out_w.setframerate(_TARGET_RATE)
+            out_w.writeframes(pcm.tobytes())
+        return dst.is_file() and dst.stat().st_size > 44
+    except Exception as e:
+        log.warning("wav 重采样转换失败：%s", e)
         return False
-    return dst.is_file() and dst.stat().st_size > 44
 
 
 def health() -> dict:
@@ -342,9 +445,98 @@ def health() -> dict:
         "backend": backend() or None,
         "voice": config.TTS_VOICE if backend() == "say" else None,
         "ming_ready": _ming_ready(),
-        "ming_loaded": False,   # 子进程模式：用完即还，不存在常驻实例
+        "ming_loaded": _ming_worker_loaded(),
+        "tts_idle_sec": config.TTS_IDLE_SEC,
         "ming_dir": str(_ming_dir()),
         "piper_ready": _piper_ready(),
         "say_ready": _say_ready(),
         "edge_ready": _edge_ready(),
     }
+
+
+def _ming_worker_loaded() -> bool:
+    p = _WPROC
+    return bool(p is not None and p.poll() is None)
+
+
+def _write_wav16_local(samples, src_rate: int, dst: Path) -> None:
+    import numpy as np
+    import wave
+    arr = np.asarray(samples, dtype=np.float32)
+    # mlx 输出可能为 -1..1 float32，也可能含更大幅度；安全归一
+    if arr.size and float(np.max(np.abs(arr))) > 1.5:
+        peak = float(np.max(np.abs(arr))) or 1.0
+        arr = arr / peak
+    if src_rate != _TARGET_RATE and len(arr) > 1:
+        n_new = max(1, int(round(len(arr) * _TARGET_RATE / src_rate)))
+        arr = np.interp(np.linspace(0, len(arr) - 1, n_new), np.arange(len(arr)), arr).astype(np.float32)
+    pcm = np.clip(arr * 32767.0, -32768, 32767).astype(np.int16)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dst), "wb") as w:
+        w.setnchannels(_TARGET_CHANNELS)
+        w.setsampwidth(2)
+        w.setframerate(_TARGET_RATE)
+        w.writeframes(pcm.tobytes())
+
+
+def _worker_loop() -> int:
+    """Ming worker 子进程主循环：模型只加载一次，stdout 重定向到 stderr 防打印污染协议。"""
+    os.environ["DH_MODEL_WORKER"] = "1"
+    proto = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+
+    model = None
+    model_loaded_path = ""
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            if req.get("op") == "ping":
+                proto.write(json.dumps({"ok": True, "loaded": model is not None}) + "\n")
+                proto.flush()
+                continue
+            t0 = time.time()
+            text = str(req.get("text") or "")
+            out_p = Path(str(req["out"]))
+            lang = str(req.get("lang") or "zh")
+            mdir = str(config.TTS_MING_DIR)
+            from mlx_audio.tts.utils import load_model
+            from mlx_audio.tts.generate import generate_audio
+            if model is None or model_loaded_path != mdir:
+                model = load_model(model_path=mdir)
+                model_loaded_path = mdir
+            kw = {}
+            ra = str(req.get("ref_audio") or "")
+            rt_text = str(req.get("ref_text") or "")
+            if ra and rt_text and Path(ra).is_file():
+                kw["ref_audio"] = ra
+                kw["ref_text"] = rt_text
+            with tempfile.TemporaryDirectory(prefix="dh-tts-gen-") as td:
+                generate_audio(
+                    text=text, model=model, lang_code=lang,
+                    output_path=td, file_prefix="seg", audio_format="wav",
+                    save=True, verbose=False, **kw,
+                )
+                files = sorted(Path(td).glob("*.wav"))
+                if not files:
+                    raise RuntimeError("mlx_audio generated no wav file")
+                # read via soundfile-free wave in mlx_audio? raw wav may be float32 wav or int16 -> use mlx_audio.audio_io
+                from mlx_audio.audio_io import read as audio_read
+                audio_np, sr = audio_read(str(files[0]))
+                _write_wav16_local(audio_np, int(sr), out_p)
+            resp = {"ok": True, "path": str(out_p), "sec": round(time.time() - t0, 2)}
+        except Exception as e:
+            import traceback
+            traceback.print_exc(file=sys.stderr)
+            resp = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
+        proto.write(json.dumps(resp, ensure_ascii=False) + "\n")
+        proto.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    if "--serve-worker" in sys.argv:
+        raise SystemExit(_worker_loop())

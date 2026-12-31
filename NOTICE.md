@@ -28,13 +28,14 @@
 | 模型 | 用途 | 许可证 | 官方来源 | 是否已入库 |
 | --- | --- | --- | --- | --- |
 | SenseVoice-Small | 增量轮 ASR（快） | 《FunASR 模型开源协议 v1.1》（允许使用/修改/分发，需署名出处与作者） | 阿里 FunASR / ModelScope `iic/SenseVoiceSmall` | ❌ 228 MB，需自行下载 |
-| Fun-ASR-Nano-2512 | 日终轮 ASR（准，带热词） | Apache-2.0 | HuggingFace `FunAudioLLM/Fun-ASR-Nano-2512` | ❌ 需自行下载 |
+| Qwen3-ASR-0.6B（int8 ONNX） | 日终轮首选 ASR（`auto` 模式下模型齐全时优先，支持热词与多语种） | Apache-2.0 | 原模型 `Qwen/Qwen3-ASR-0.6B`；int8 ONNX 包 `k2-fsa/sherpa-onnx` Release `asr-models`（`sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2`） | ❌ 需自行下载 |
+| Fun-ASR-Nano-2512 | 日终轮备选 ASR（Qwen3-ASR 未安装时自动使用，带热词） | Apache-2.0 | HuggingFace `FunAudioLLM/Fun-ASR-Nano-2512` | ❌ 需自行下载 |
 | Silero VAD (onnx) | 手机端 VAD | MIT | `snakers4/silero-vad` Releases | ✅ 已入库（2.2 MB） |
 | 3D-Speaker ERes2Net base 200k (onnx) | 说话人声纹 embedding（512 维） | Apache-2.0 | 阿里 3D-Speaker（经 sherpa-onnx 导出；文件名沿用旧称 `speaker_ecapa.onnx`，架构是 ERes2Net 不是 ECAPA-TDNN） | ✅ 已入库（37.8 MB） |
 | 唤醒词 KWS 模型 (onnx ×3) | 唤醒词检测 | **Apache-2.0**（模型卡口径，见下注） | `sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01`（k2-fsa / ModelScope `pkufool/...`） | ✅ 已入库（4.5 MB） |
 | PANNs audio tagging (onnx) | 非人声过滤 | **模型：Apache-2.0；训练数据 AudioSet：CC BY 4.0** | 经 sherpa-onnx 导出 | ❌ 需自行下载 |
 | Qwen3.5-4B（4bit MLX） | 去口气 / 分块 / 总结 | Apache-2.0 | 阿里 Qwen / HuggingFace / ModelScope | ❌ 需自行下载 |
-| Ming-3.0-tts-0.5B（MLX 8bit） | 日报语音播报 | **MIT** | 蚂蚁 inclusionAI / HuggingFace `inclusionAI/Ming-3.0-tts-0.5B`（MLX 版 `mlx-community/Ming-3.0-tts-0.5B-8bit`） | ❌ 需自行下载 |
+| Ming-3.0-tts-0.5B（MLX 8bit） | 本地 TTS 主后端（常驻子进程合成，空闲自动退出释放内存） | **MIT** | 蚂蚁 inclusionAI / HuggingFace `inclusionAI/Ming-3.0-tts-0.5B`（MLX 版 `mlx-community/Ming-3.0-tts-0.5B-8bit`） | ❌ 需自行下载 |
 | whisper.cpp（CLI）+ ggml-small-q5_1 量化模型（可选兜底，默认关闭） | ASR 语言守卫 / 故障兜底（Mac 本地按需子进程） | MIT | `ggml-org/whisper.cpp` | ❌ 需自行下载（不入 APK/仓库） |
 
 > **AudioSet 说明**：PANNs 的非人声检测模型用 AudioSet 训练。AudioSet 是数据集，

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import os
+import time
 import pathlib
 import sys
 import logging.handlers
@@ -1220,3 +1221,142 @@ class WhisperFallbackGuardTests(unittest.TestCase):
                 mock.patch.object(asr, "_transcribe_whisper_cpp", return_value=speech_text):
             got = asr._transcribe_raw(pathlib.Path("/tmp/dummy.wav"), stage="incremental")
         self.assertEqual(got, speech_text)
+
+
+class ModelBackendUpgradeTests(unittest.TestCase):
+    """0.2.0 新模型后端与内存安全护栏回归测试（全 mock，不拉起真实大模型）。"""
+
+    def _mk_qwen3_dir(self, root: pathlib.Path, missing: str | None = None) -> pathlib.Path:
+        d = root / "qwen3"
+        for rel in ("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx",
+                   "tokenizer/vocab.json", "tokenizer/merges.txt"):
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if rel != missing:
+                p.write_bytes(b"x")
+        return d
+
+    def test_qwen3_ready_requires_all_files_nonempty(self):
+        from app import asr, model_rpc  # noqa: F401
+        with tempfile.TemporaryDirectory() as td:
+            d = self._mk_qwen3_dir(pathlib.Path(td))
+            with mock.patch.object(asr.config, "QWEN3_ASR_DIR", str(d)):
+                self.assertTrue(asr._qwen3_ready())
+            d2 = self._mk_qwen3_dir(pathlib.Path(td) / "bad", missing="tokenizer/vocab.json")
+            with mock.patch.object(asr.config, "QWEN3_ASR_DIR", str(d2)):
+                self.assertFalse(asr._qwen3_ready())
+                self.assertIsNone(asr._transcribe_qwen3_asr(pathlib.Path("a.wav")))
+
+    def test_hotwords_csv_conversion_for_sherpa(self):
+        from app import asr
+        with mock.patch.object(asr.config, "ASR_HOTWORDS", "星光网关  KNX  亖米"):
+            self.assertEqual(asr._hotwords_csv(), "星光网关,KNX,亖米")
+        with mock.patch.object(asr.config, "ASR_HOTWORDS", ""):
+            self.assertEqual(asr._hotwords_csv(), "")
+
+    def test_funasr_nano_receives_comma_hotwords(self):
+        from app import asr
+        fake_rec = mock.MagicMock()
+        fake_sherpa = mock.MagicMock()
+        fake_sherpa.OfflineRecognizer.from_funasr_nano.return_value = fake_rec
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            for rel in ("encoder_adaptor.int8.onnx", "embedding.int8.onnx", "Qwen3-0.6B/vocab.json", "Qwen3-0.6B/merges.txt"):
+                p = d / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"x")
+            (d / asr.config.FUNASR_NANO_LLM).write_bytes(b"x")
+            with mock.patch.dict("sys.modules", {"sherpa_onnx": fake_sherpa}), \
+                    mock.patch.object(asr.config, "FUNASR_NANO_DIR", d), \
+                    mock.patch.object(asr.config, "ASR_HOTWORDS", "KNX 星光网关"), \
+                    mock.patch.object(asr, "_recognizers", {}), \
+                    mock.patch.object(asr, "_failed", set()), \
+                    mock.patch.object(asr, "_decode", return_value="ok"):
+                got = asr._transcribe_funasr_nano(pathlib.Path("a.wav"))
+                self.assertEqual(got, "ok")
+                kw = fake_sherpa.OfflineRecognizer.from_funasr_nano.call_args.kwargs
+                self.assertEqual(kw["hotwords"], "KNX,星光网关")
+                self.assertLessEqual(kw["max_new_tokens"], 512)
+
+    def test_final_auto_prefers_qwen3_and_falls_back_to_funasr(self):
+        from app import asr
+        with mock.patch.object(asr.config, "ASR_BACKEND_FINAL", "auto"), \
+                mock.patch.object(asr, "_qwen3_ready", return_value=True):
+            self.assertEqual(asr._resolve_backend("final"), "qwen3_asr")
+        with mock.patch.object(asr.config, "ASR_BACKEND_FINAL", "auto"), \
+                mock.patch.object(asr, "_qwen3_ready", return_value=False):
+            self.assertEqual(asr._resolve_backend("final"), "funasr_nano")
+        # qwen3 returns None -> fallback to funasr_nano result
+        with mock.patch.object(asr.config, "ASR_BACKEND_FINAL", "qwen3_asr"), \
+                mock.patch.object(asr, "_transcribe_qwen3_asr", return_value=None), \
+                mock.patch.object(asr, "_transcribe_funasr_nano", return_value="终稿文本"), \
+                mock.patch.object(asr, "_failed", set()):
+            self.assertEqual(asr._transcribe_raw(pathlib.Path("x.wav"), "final"), "终稿文本")
+
+    def test_model_rpc_never_runs_models_in_parent_on_worker_failure(self):
+        from app import model_rpc
+        fallback = mock.MagicMock(return_value="should_not_run")
+        with mock.patch.object(model_rpc, "_call", side_effect=RuntimeError("worker EOF")), \
+                mock.patch.object(model_rpc, "_stop_locked"):
+            got = model_rpc.call_asr(pathlib.Path("/tmp/a.wav"), "final", fallback)
+        self.assertEqual(got, "")
+        fallback.assert_not_called()
+
+    def test_model_worker_cfg_sync_invalidates_on_backend_change(self):
+        from app import model_worker
+        fake_cfg = mock.MagicMock()
+        fake_cfg.ASR_HOTWORDS = "旧"
+        fake_cfg.ASR_BACKEND_FINAL = "funasr_nano"
+        fake_asr = mock.MagicMock()
+        req = {"hotwords": "新词", "cfg_sync": {"ASR_BACKEND_FINAL": "qwen3_asr"}}
+        changed = model_worker._apply_cfg_sync(req, fake_cfg, fake_asr)
+        self.assertTrue(changed)
+        self.assertEqual(fake_cfg.ASR_BACKEND_FINAL, "qwen3_asr")
+        self.assertEqual(fake_cfg.ASR_HOTWORDS, "新词")
+        fake_asr.invalidate.assert_called_once()
+
+    def test_tts_reap_idle_and_say_fallback_on_ming_failure(self):
+        from app import tts
+        fake_proc = mock.MagicMock()
+        fake_proc.poll.return_value = None
+        with mock.patch.object(tts, "_WPROC", fake_proc), \
+                mock.patch.object(tts.config, "TTS_IDLE_SEC", 120):
+            tts._WLAST = time.time()  # monotonic check below
+            with mock.patch.object(tts.time, "monotonic", return_value=1000.0):
+                tts._WLAST = 900.0
+                self.assertFalse(tts.reap_idle())
+                tts._WPROC = fake_proc
+                tts._WLAST = 800.0
+                self.assertTrue(tts.reap_idle())
+
+        # synthesize fast with ming failing -> falls back to say
+        with tempfile.TemporaryDirectory() as td:
+            out = pathlib.Path(td) / "out.wav"
+            def fake_say(_txt, dst):
+                dst.write_bytes(b"\x00" * 128)
+                return True
+            with mock.patch.object(tts, "_ming_ready", return_value=True), \
+                    mock.patch.object(tts, "_say_ready", return_value=True), \
+                    mock.patch.object(tts, "_synth_ming", return_value=False), \
+                    mock.patch.object(tts, "_synth_say", side_effect=fake_say), \
+                    mock.patch.object(tts.config, "TTS_BACKEND", "auto"), \
+                    mock.patch.object(tts.config, "TTS_FAST_BACKEND", "auto"):
+                got = tts.synthesize("你好", out, fast=True)
+                self.assertIsNotNone(got)
+                self.assertTrue(out.exists())
+
+    def test_tts_ref_audio_requires_both_path_and_text(self):
+        from app import tts
+        with tempfile.TemporaryDirectory() as td:
+            ref = pathlib.Path(td) / "r.wav"
+            ref.write_bytes(b"RIFF")
+            with mock.patch.object(tts.config, "TTS_REF_AUDIO", str(ref)), \
+                    mock.patch.object(tts.config, "TTS_REF_TEXT", ""):
+                k = tts._ming_cfg_key()
+                self.assertEqual(k[1], "" and k[2])
+            with mock.patch.object(tts.config, "TTS_REF_AUDIO", str(ref)), \
+                    mock.patch.object(tts.config, "TTS_REF_TEXT", "你好"):
+                k = tts._ming_cfg_key()
+                self.assertEqual(k[1], str(ref))
+                self.assertEqual(k[2], "你好")
+
