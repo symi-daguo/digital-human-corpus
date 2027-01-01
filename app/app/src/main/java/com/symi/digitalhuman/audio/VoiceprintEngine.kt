@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
+import java.io.File
 import kotlin.math.sqrt
 
 /**
@@ -28,7 +29,10 @@ import kotlin.math.sqrt
 object VoiceprintEngine {
 
     private const val TAG = "Voiceprint"
-    private const val MODEL = "speaker/speaker_ecapa.onnx"
+    /** 0.4.0：声纹模型移出 APK，改为可选「语音增强包」下载到 filesDir 后加载。 */
+    private const val PACK_MODEL = "model-packs/voice/speaker/speaker_ecapa.onnx"
+    @Volatile
+    private var missingLogged = false
 
     /**
      * 余弦相似度阈值。与 Mac 端 `SPEAKER_MATCH_THRESHOLD` 对齐。
@@ -92,23 +96,40 @@ object VoiceprintEngine {
     private const val LONG_AUDIO_SEC = 12
     private var embedCalls = 0
 
-    /** 初始化（幂等）。模型约 38MB，首次加载约 300ms。 */
+    /** 初始化（幂等）。增强包未安装时直接返回 false，不抛异常、不刷日志。 */
     @Synchronized
     fun init(context: Context): Boolean {
         appContext = context.applicationContext
         if (extractor != null) return true
+        val modelFile = File(context.filesDir, PACK_MODEL)
+        if (!modelFile.isFile || modelFile.length() == 0L) {
+            if (!missingLogged) {
+                missingLogged = true
+                Log.i(TAG, "声纹增强包未安装，本机声纹暂不可用（设置页可下载语音增强包）")
+            }
+            return false
+        }
         return runCatching {
             SpeakerStore.ensureTable(context)   // 建表（手动 SQL，不走 Room 迁移）
             extractor = SpeakerEmbeddingExtractor(
-                context.assets,
-                SpeakerEmbeddingExtractorConfig(model = MODEL, numThreads = 1, debug = false, provider = "cpu"),
+                null,
+                SpeakerEmbeddingExtractorConfig(model = modelFile.absolutePath, numThreads = 1, debug = false, provider = "cpu"),
             )
+            missingLogged = false
             Log.i(TAG, "声纹模型已加载（${extractor?.dim()} 维）")
             true
         }.getOrElse {
             Log.w(TAG, "声纹模型加载失败: ${it.message}")
             false
         }
+    }
+
+    /** 下载/移除增强包后调用：释放旧实例，下次按需重载。 */
+    @Synchronized
+    fun reset() {
+        runCatching { extractor?.release() }
+        extractor = null
+        missingLogged = false
     }
 
     /** 提取说话人向量（512 维，已 L2 归一化）。失败返回 null。 */

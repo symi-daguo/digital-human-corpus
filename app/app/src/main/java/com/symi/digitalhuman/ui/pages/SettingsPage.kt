@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,8 @@ import com.symi.digitalhuman.data.ENROLL_SECONDS
 import com.symi.digitalhuman.data.TriggerMode
 import com.symi.digitalhuman.sync.MacClient
 import com.symi.digitalhuman.ui.AppViewModel
+import com.symi.digitalhuman.local.ModelPackManager
+import kotlinx.coroutines.launch
 import com.symi.digitalhuman.ui.root.AdaptiveCards
 import com.symi.digitalhuman.ui.theme.CollapsibleHint
 import com.symi.digitalhuman.ui.theme.DateField
@@ -191,11 +194,12 @@ fun SettingsPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
         Spacer(Modifier.height(14.dp))
         SettingsGroup(
             title = "语音与角色",
-            summary = "声纹角色、行业词表、实时对话",
+            summary = "声纹角色、离线语音包、行业词表、实时对话",
         ) {
             AdaptiveCards(
                 windowSizeClass = wsc,
                 cards = listOfNotNull(
+                    { VoicePackCard() },
                     { VoiceprintCard(vm) },
                     if (hasServerCards) ({ IndustryCard(vm) }) else null,
                     { TalkCard(vm, draft) { draft = it } },
@@ -889,6 +893,113 @@ private fun SpeakerManageDialog(
         titleContentColor = Glass.Text,
         textContentColor = Glass.TextDim,
     )
+}
+
+@Composable
+private fun VoicePackCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var installed by remember { mutableStateOf(ModelPackManager.isVoiceInstalled(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var msgOk by remember { mutableStateOf(true) }
+    GlassCard {
+        SectionTitle("离线语音增强包", accent = Glass.Teal)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (installed)
+                "已安装：SenseVoice + 声纹。离线转写使用完整精度，声纹已启用。"
+            else
+                "未安装：当前用轻量 ASR 兜底，没有服务端也能离线识别；安装后恢复高精度转写与本地声纹。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Glass.TextDim,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (busy) {
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = Glass.Teal,
+                trackColor = Glass.Surface2,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (progress > 100) "校验通过，正在解压安装…" else "下载语音增强包 $progress%",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton(
+                if (installed) "重新下载" else "下载语音增强包",
+                onClick = {
+                    busy = true
+                    progress = 0
+                    msg = null
+                    scope.launch {
+                        val r = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ModelPackManager.downloadVoice(ctx) { p ->
+                                main.post { progress = p }
+                            }
+                        }
+                        busy = false
+                        installed = ModelPackManager.isVoiceInstalled(ctx)
+                        msgOk = r.isSuccess
+                        msg = r.fold(
+                            { "安装完成：高精度离线转写与声纹已生效，无需重启 App" },
+                            { "下载/安装失败：${it.message ?: "未知错误"}（已保留断点，可再点重试）" },
+                        )
+                    }
+                },
+                enabled = !busy,
+                accent = Glass.Teal,
+                modifier = Modifier.weight(1f),
+            )
+            if (installed) {
+                GhostButton(
+                    "移除",
+                    onClick = {
+                        busy = true
+                        msg = null
+                        scope.launch {
+                            val r = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                ModelPackManager.uninstallVoice(ctx)
+                            }
+                            busy = false
+                            installed = ModelPackManager.isVoiceInstalled(ctx)
+                            msgOk = r.isSuccess
+                            msg = r.fold(
+                                { "已移除，回到轻量离线识别" },
+                                { "移除失败：${it.message ?: "未知错误"}" },
+                            )
+                        }
+                    },
+                    enabled = !busy,
+                    accent = Glass.Red,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${ModelPackManager.VOICE_UI_SIZE}；包体只占应用私有目录、不需要存储权限，建议在 Wi-Fi 下下载。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Glass.TextFaint,
+        )
+        msg?.let { m ->
+            Spacer(Modifier.height(8.dp))
+            InsetCard {
+                Text(
+                    m,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (msgOk) Glass.Green else Glass.Red,
+                )
+            }
+        }
+    }
 }
 
 @Composable

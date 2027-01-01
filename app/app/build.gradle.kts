@@ -59,8 +59,8 @@ android {
         // 三路审查（ponytail / UI-UX / 技术栈）修复 + 依赖升级。
         // 手机上已装 versionCode=115（旧仓 1.3.50），新包必须更大才能覆盖安装；
         // 从新仓 0.0.x 重新从 2 起算会导致降级——Room 无降级迁移时 App 起不来。
-        versionCode = 159
-        versionName = "0.3.0"
+        versionCode = 160
+        versionName = "0.4.0"
         // 出厂默认服务端地址：取自不入库的 dh.properties（见文件顶部说明），
         // 缺文件时为空串 —— 仓库里不出现任何内网/公网地址字面量。
         // 发布包默认地址强制为空：绝不把构建机 dh.properties 里的内网 IP 编译进 release APK。
@@ -112,13 +112,18 @@ android {
         }
     }
 
-    val speakerModelFile = layout.projectDirectory.file("src/main/assets/speaker/speaker_ecapa.onnx").asFile
+    // 0.4.0：基础包只内置轻量流式 ASR；SenseVoice / 声纹改为手机端按需下载的增强包，
+    // 因此不再在 preBuild 强制要求 assets 下存在 speaker_ecapa.onnx（缺失时 VoiceprintEngine 自动降级）。
+    val lightAsrFiles = listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+        .map { layout.projectDirectory.file("src/main/assets/asr_light/$it").asFile }
     tasks.preBuild.configure {
         doLast {
-            if (!speakerModelFile.isFile || speakerModelFile.length() == 0L) {
-                throw GradleException(
-                    "缺少 app/src/main/assets/speaker/speaker_ecapa.onnx，请先执行 bash tools/restore-speaker-model.sh 还原并校验声纹模型"
-                )
+            lightAsrFiles.forEach { f ->
+                if (!f.isFile || f.length() == 0L) {
+                    throw GradleException(
+                        "缺少轻量 ASR 资源 src/main/assets/asr_light/${f.name}，请从 k2-fsa/sherpa-onnx 的 streaming-zipformer-zh-14M-2023-02-23-mobile 包恢复"
+                    )
+                }
             }
         }
     }

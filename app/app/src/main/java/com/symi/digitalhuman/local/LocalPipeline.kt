@@ -64,7 +64,7 @@ object LocalPipeline {
         try {
             asrMutex.lock()
             try {
-                val engine = asr ?: AsrEngine(context.assets).also {
+                val engine = asr ?: AsrEngine(context).also {
                     asr = it
                     Log.i(TAG, "ASR 首次加载完成（之后常驻）")
                 }
@@ -99,7 +99,7 @@ object LocalPipeline {
             asrMutex.lock()
             try {
                 if (asr == null) {
-                    asr = AsrEngine(context.assets)
+                    asr = AsrEngine(context)
                     Log.i(TAG, "ASR 预热完成")
                 }
             } finally {

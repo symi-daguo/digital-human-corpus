@@ -1,45 +1,86 @@
 package com.symi.digitalhuman.audio
 
-import android.content.res.AssetManager
+import android.content.Context
 import android.util.Log
+import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.File
 
 /**
- * 本机 ASR（sherpa-onnx OfflineRecognizer + SenseVoice int8）。
+ * 本机 ASR（sherpa-onnx），两级：
  *
- * 与 [SherpaVad] 的分工：VAD 只负责切段，本类负责把一段 PCM 转成文字。
- * 两者都从 assets 加载模型，不碰 Mac 服务端。
+ * 1. 已安装「语音增强包」→ OfflineRecognizer + SenseVoice int8（原线上精度，228MB，从
+ *    filesDir/model-packs/voice/sensevoice/ 加载，filesystem 路径，不占 APK）。
+ * 2. 未安装增强包 → 轻量流式 ASR（assets/asr_light 下 4 个文件，约 24MB）兜底，保证没有服务端
+ *    也能离线识别；精度低于 SenseVoice，用户在设置页按需下载增强包即可升级。
  *
- * 内存：SenseVoice int8 约 230MB，转写完必须 [close] 释放，
- * 否则和 LLM 同时驻留会顶穿 12GB 机型的余量（契约：顺序加载，峰值=单模型）。
- *
- * 验收：32 秒音频 ≤1 秒（int8 + 2 线程，实测见 docs）。
+ * 旧版固定从 assets 加载 SenseVoice；0.4.0 起基础包不再内置 228MB 模型。
+ * 通过 `OfflineRecognizer(null, config)` / `OnlineRecognizer(assets, config)` 区分文件/asset。
  */
-class AsrEngine(
-    assets: AssetManager,
-    numThreads: Int = 2,
-) : AutoCloseable {
+class AsrEngine(context: Context, numThreads: Int = 2) : AutoCloseable {
 
-    private val recognizer = OfflineRecognizer(
-        assets,
-        OfflineRecognizerConfig(
-            modelConfig = OfflineModelConfig(
-                senseVoice = OfflineSenseVoiceModelConfig(
-                    model = MODEL_PATH,
-                    language = LANGUAGE,
-                    useInverseTextNormalization = true,
+    private val appContext = context.applicationContext
+    private val offline: OfflineRecognizer?
+    private val online: OnlineRecognizer?
+
+    val backend: String
+
+    init {
+        val packDir = File(appContext.filesDir, "model-packs/voice")
+        val svModel = File(packDir, "sensevoice/model.int8.onnx")
+        val svTokens = File(packDir, "sensevoice/tokens.txt")
+        if (svModel.isFile && svModel.length() > 0L && svTokens.isFile) {
+            offline = OfflineRecognizer(
+                null,
+                OfflineRecognizerConfig(
+                    modelConfig = OfflineModelConfig(
+                        senseVoice = OfflineSenseVoiceModelConfig(
+                            model = svModel.absolutePath,
+                            language = LANGUAGE,
+                            useInverseTextNormalization = true,
+                        ),
+                        tokens = svTokens.absolutePath,
+                        numThreads = numThreads,
+                        debug = false,
+                        provider = "cpu",
+                    ),
+                    decodingMethod = "greedy_search",
                 ),
-                tokens = TOKENS_PATH,
-                numThreads = numThreads,
-                debug = false,
-                provider = "cpu",
-            ),
-            decodingMethod = "greedy_search",
-        ),
-    )
+            )
+            online = null
+            backend = "sensevoice"
+        } else {
+            offline = null
+            val assets = appContext.assets
+            online = OnlineRecognizer(
+                assets,
+                OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    modelConfig = OnlineModelConfig(
+                        transducer = OnlineTransducerModelConfig(
+                            encoder = "$LIGHT_DIR/encoder.onnx",
+                            decoder = "$LIGHT_DIR/decoder.onnx",
+                            joiner = "$LIGHT_DIR/joiner.onnx",
+                        ),
+                        tokens = "$LIGHT_DIR/tokens.txt",
+                        numThreads = numThreads,
+                        provider = "cpu",
+                    ),
+                    decodingMethod = "greedy_search",
+                    enableEndpoint = false,
+                ),
+            )
+            backend = "light"
+        }
+        Log.i(TAG, "ASR 后端=$backend")
+    }
 
     /**
      * 本次转写是长音频，交给 [LocalPipeline] 转写后重建引擎。
@@ -51,44 +92,63 @@ class AsrEngine(
     var recycleDue: Boolean = false
         private set
 
-    /**
-     * 转写一段 16kHz 单声道 PCM（取值 [-1, 1]）。
-     * 返回去掉首尾空白的文本；失败返回空串，不抛异常（调用方按"空=无内容"处理）。
-     */
+    /** 转写一段 16kHz 单声道 PCM（取值 [-1, 1]）；失败返回空串，不抛异常。 */
     fun transcribe(samples: FloatArray, sampleRate: Int = SAMPLE_RATE): String {
         if (samples.isEmpty()) return ""
         if (samples.size > sampleRate * LONG_AUDIO_SEC) recycleDue = true
         return try {
-            val stream = recognizer.createStream()
-            try {
-                stream.acceptWaveform(samples, sampleRate)
-                recognizer.decode(stream)
-                recognizer.getResult(stream).text.trim()
-            } finally {
-                stream.release()
-            }
+            if (offline != null) transcribeOffline(offline, samples, sampleRate)
+            else transcribeOnline(online ?: return "", samples, sampleRate)
         } catch (e: Exception) {
             Log.w(TAG, "transcribe 失败: ${e.message}")
             ""
         }
     }
 
+    private fun transcribeOffline(rec: OfflineRecognizer, samples: FloatArray, sr: Int): String {
+        val stream = rec.createStream()
+        return try {
+            stream.acceptWaveform(samples, sr)
+            rec.decode(stream)
+            rec.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    private fun transcribeOnline(rec: OnlineRecognizer, samples: FloatArray, sr: Int): String {
+        val stream = rec.createStream("")
+        return try {
+            stream.acceptWaveform(samples, sr)
+            stream.inputFinished()
+            while (rec.isReady(stream)) {
+                rec.decode(stream)
+            }
+            rec.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
     override fun close() {
         try {
-            recognizer.release()
+            offline?.release()
         } catch (e: Exception) {
-            Log.w(TAG, "release 失败: ${e.message}")
+            Log.w(TAG, "release offline 失败: ${e.message}")
+        }
+        try {
+            online?.release()
+        } catch (e: Exception) {
+            Log.w(TAG, "release online 失败: ${e.message}")
         }
     }
 
     companion object {
         private const val TAG = "AsrEngine"
-        private const val MODEL_PATH = "sensevoice/model.int8.onnx"
-        private const val TOKENS_PATH = "sensevoice/tokens.txt"
+        private const val LIGHT_DIR = "asr_light"
         private const val LANGUAGE = "zh"
         const val SAMPLE_RATE = 16000
         /** 超过该秒数的段转写后立即重建引擎（回收长音频撑大的 ORT arena）。 */
         const val LONG_AUDIO_SEC = 12
-
     }
 }

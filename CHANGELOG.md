@@ -5,6 +5,26 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2027-01-01
+
+### 新增与改进
+
+- **APK 从 318 MiB 降到 76 MiB（79,221,811 字节，-76%）**：基础手机包只保留约 24 MB 的轻量流式 ASR（`assets/asr_light/`，流式 Zipformer 中文 14M int8 ×3 + tokens），SenseVoice（228 MB）与声纹（37.8 MB）移出基础 APK。
+- **手机端离线语音增强包（按需下载）**：设置 → 语音与角色 → 离线语音增强包，下载约 188 MB（解压约 266 MB）zip 到应用私有目录；支持 HTTP Range 断点续传、下载后 SHA256 强校验、Zip 路径穿越校验、原子替换与失败保留断点重试；安装/移除后自动释放旧 ASR 与声纹实例，无需重启 App。
+- **两级离线 ASR**：未装增强包时用轻量流式 ASR 兜底，保证无服务端也能离线识别；安装增强包后自动切到 SenseVoice int8（从 `filesDir/model-packs/voice/sensevoice/` 经 filesystem 路径加载，不再放 APK），恢复原线上精度。
+- **声纹优雅降级**：基础包无声纹模型时 `VoiceprintEngine.init` 直接返回 false、不崩溃不刷日志，采集继续；安装增强包后声纹恢复（512 维，selftest 通过）。
+- **无服务端/本机模式同样可用**：增强包入口不依赖 Mac 连接；下载只占应用私有目录、不需要存储权限。
+- **文档与许可**：README、deployment、NOTICE 同步 0.4.0 模型清单、语音增强包大小/SHA256 与 Apache-2.0 归属（asr_light 入库）；版本 0.4.0（Android versionCode 160）同步各端与展示页。
+
+### 验证（Android 构建 + 真机）
+
+- Gradle：`:app:testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL**，JVM 单测 **12/12**（0 失败）；APK 79,221,811 字节，SHA256 `7c7291147a56f7ba9e786b2600e1a8d59bcc9bb0c75c6ad3681845729d02764c`。
+- **真机基础包（Redmi 25053RT47C，Android 17，`versionName=0.4.0`）**：覆盖安装后 Guard/Capture 双前台服务为 `isForeground=true`，采集循环运行；无增强包时无声纹/ASR 崩溃。
+- **基础轻量 ASR 实测**：经手机本地 API `/api/v1/asr/transcribe` 转写 5.61s 中文样本，结果「对我做了介绍那么我想说的是大家如果对我的研究感兴趣」，耗时 **172ms**，RTF **0.031**。
+- **增强包下载安装实测**：真机 Wi-Fi 下载 188MB 包，UI 进度从 1% 到 100% 后解压安装成功，状态变为「已安装：SenseVoice + 声纹」；SHA256 校验通过。
+- **增强后 ASR / 声纹实测**：同一样本切到 SenseVoice，输出「对我做了介绍啊，那么我想说的是呢，大家如果对我的研究感兴趣呢。」，耗时 **1287ms**，RTF **0.229**；`/api/v1/voiceprint/selftest` 返回 `ok=true, dim=512, ms=301`。
+- **稳定性**：下载/解压/切换 ASR 全程同一 PID 22057；总 PSS 531,965 KB、SwapPSS 124 KB；双前台服务保持；logcat 无 `FATAL EXCEPTION` / 应用 Error 刷屏。
+
 ## [0.3.0] - 2027-01-01
 
 ### 新增与改进

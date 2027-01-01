@@ -4,11 +4,11 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.3.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+**当前版本：0.4.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
 
 > **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
-> **发布说明**：Android 0.3.0 安装包（arm64）在 Release **`android-v0.3.0`**，Windows / Linux 桌面壳在 **`desktop-v0.3.0`**（均与主线 `0.3.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
+> **发布说明**：Android 0.4.0 安装包（arm64）在 Release **`android-v0.4.0`**，Windows / Linux 桌面壳在 **`desktop-v0.4.0`**（均与主线 `0.4.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
 >
 > **本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。**
 
@@ -32,7 +32,7 @@
 | 环节 | 做什么 |
 | --- | --- |
 | 采集 | 手机按「说话就录」策略全天分段录音，静音不占空间 |
-| 转写 | 离线 ASR（SenseVoice-Small 增量 + FunASR-Nano 终稿 / 手机端 SenseVoice） |
+| 转写 | 离线 ASR（手机端：基础轻量流式 ASR 兜底，可下载「语音增强包」恢复 SenseVoice + 声纹；服务端：SenseVoice 增量 + Qwen3-ASR / FunASR-Nano 终稿） |
 | 分离 | 声纹聚类，区分「谁在说话」并给出角色名 |
 | 清洗 | 本地 LLM 把「嗯、那个、就是说」转成书面语，纠正行业术语，保留原意 |
 | 汇总 | 按天生成日报，可直接复制给同事或存档 |
@@ -81,8 +81,9 @@ digital-human-corpus/
 
 | 模型 | 体积 | 用途 | 是否入库 |
 | --- | --- | --- | --- |
-| `sensevoice/model.int8.onnx` | 228 MB | ASR（增量，手机与 Mac 共用） | ❌ 需自行下载，放 `app/app/src/main/assets/sensevoice/` |
-| `speaker/speaker_ecapa.onnx` | 37.8 MB | 声纹（ERes2Net base 200k，512 维） | ✅ 分片存于 `tools/model-parts/speaker/`（不在 assets 内、不重复打包），构建前用脚本还原到 assets |
+| `asr_light/*`（流式 Zipformer 中文 14M int8 ×3 + tokens） | 约 24 MB | 手机基础离线 ASR（无服务端兜底识别） | ✅ 已入库（Apache-2.0，见 NOTICE） |
+| `sensevoice/model.int8.onnx` | 228 MB | 手机可选「语音增强包」高精度 ASR；Mac 增量 ASR | ❌ 不入 APK；手机端在设置页一键下载，Mac 自行下载 |
+| `speaker/speaker_ecapa.onnx` | 37.8 MB | 手机可选「语音增强包」声纹；Mac 声纹 | ❌ 基础 APK 不含；随手机语音增强包下载（约 188 MB 压缩包，解压约 266 MB） |
 | `kws/*.onnx` | 4.5 MB | 唤醒词 | ✅ 已入库 |
 | `silero_vad.onnx` | 2.2 MB | VAD | ✅ 已入库 |
 | `Qwen3.5-4B-4bit`（MLX） | 2.9 GB | **Mac 主清洗 / 总结模型**（mlx-lm，端口 1235） | ❌ 不入库 |
@@ -91,9 +92,10 @@ digital-human-corpus/
 | `Qwen3-ASR-0.6B`（int8 ONNX） | 约 0.96 GB | **Mac 日终轮首选 ASR**（Apache-2.0，`auto` 模式模型齐全时优先；长段完整、英文混说与多语种强） | ❌ 不入库 |
 | `Fun-ASR-Nano-2512` | 约 1 GB | Mac 日终轮备选 ASR（`Qwen3-ASR` 未安装时 `auto` 自动回退使用） | ❌ 不入库 |
 
-> 声纹模型因单文件 37.8 MB 过大，仓库以 11 个分片保存在 **`tools/model-parts/speaker/`**（不放进打包目录 `assets/`，避免模型与分片被重复打进 APK）。
-> 克隆后先执行 `bash tools/restore-speaker-model.sh` 还原完整文件，**脚本会校验 SHA256**
-> （39,593,765 字节），不匹配会删除产物并以非 0 退出。
+> 0.4.0 起基础手机 APK 只带约 24 MB 轻量流式 ASR（APK 约 76 MiB，原 318 MiB）；SenseVoice 与声纹移入
+> 「离线语音增强包」（`https://www.cnsymi.cn/digital-human-corpus/models/phone-voice-pack-v1.zip`，
+> 约 188 MB，解压约 266 MB，SHA256 `07c1df5d9362bd2d5fbc8d91922733f0f0f85cabe6d01e2d050a13167d966c80`）。
+> 手机设置 → 语音与角色 → 离线语音增强包可一键下载/移除；未安装时基础轻量 ASR 仍可离线识别，但精度较低且声纹暂不可用。
 > 各模型下载与配置步骤见 [`docs/deployment.md`](docs/deployment.md) 与 [`server/README.md`](server/README.md)。
 
 ### 本地 LLM 后端选型
@@ -138,19 +140,16 @@ Android 端本机 LLM 由外部拉起的 `llama-server`（127.0.0.1:1239）提�
 git clone https://github.com/symi-daguo/digital-human-corpus.git
 cd digital-human-corpus
 
-# 1) 还原已入库的声纹分片（校验 SHA256）
-bash tools/restore-speaker-model.sh
-
-# 2) 装服务端依赖
+# 1) 装服务端依赖
 cd server && pip install -r requirements.txt
 
-# 3) 下载模型（体积大，不入库；清单与链接见 docs/deployment.md）
+# 2) 下载模型（体积大，不入库；清单与链接见 docs/deployment.md）
 #    - SenseVoice-Small int8（ASR）
 #    - Qwen3.5-4B-4bit（MLX LLM，Mac 主模型）
 #    - Ming-3.0-tts-0.5B（TTS，可选；不装则退回系统 say）
 #    - Qwen3-ASR-0.6B int8 ONNX（日终精修 ASR，可选；不装则自动用 Fun-ASR-Nano）
 
-# 4) 构建并安装菜单栏应用（自动装到 /Applications）
+# 3) 构建并安装菜单栏应用（自动装到 /Applications）
 cd ../macapp && ./Scripts/build.sh
 
 # 可选：打 dmg
@@ -267,7 +266,7 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 | --- | --- |
 | Android | Kotlin 2.5.0 / AGP 9.5.3 / compileSdk 37.2 / Compose BOM 2026.12.00 / Ktor 3.6.3 / Room 2.8.5 / WorkManager 2.12.0 / sherpa-onnx AAR 2.0.4 |
 | 服务端 | Python 3.13 / FastAPI 0.168.3 / Uvicorn 0.58.0 / SQLite（默认 rollback journal 模式） |
-| ASR | sherpa-onnx 2.0.4 + SenseVoice-Small int8（增量）；Mac 日终 `auto` 优先 Qwen3-ASR-0.6B（未装回退 Fun-ASR-Nano），可选 whisper.cpp 兜底 |
+| ASR | 手机：sherpa-onnx 2.0.4 + 轻量流式 Zipformer 基础包，可选 SenseVoice 增强包；服务端：SenseVoice-Small int8（增量）+ Mac 日终 `auto` 优先 Qwen3-ASR-0.6B（未装回退 Fun-ASR-Nano），可选 whisper.cpp 兜底 |
 | VAD | Silero VAD |
 | 声纹 | ERes2Net base 200k（3D-Speaker，512 维 ONNX，经 sherpa-onnx 推理） |
 | LLM（Mac） | Qwen3.5-4B-4bit（mlx-lm 0.32.2） |
@@ -281,8 +280,8 @@ tools/agg-mode.sh window     # 切定时 + 攒批
 
 | 环节 | 手机端 | Mac 端 | 为什么分开 |
 | --- | --- | --- | --- |
-| ASR | SenseVoice-Small **int8 ONNX（228MB）**，sherpa-onnx 推理 | SenseVoice-Small 增量 + Qwen3-ASR 日终（auto，未装回退 Fun-ASR-Nano） | 手机内存/体积受限，228MB 是端侧可行上限；Mac 端模型放独立子进程运行、空闲整进程退出 |
-| LLM 清洗 | 端侧 GGUF 模型（llama.cpp，32K 上下文） | Qwen3.5-4B-4bit（2.9GB，mlx-lm） | 按端侧资源分别选型：手机侧重体积与内存，Mac 侧重速度与效果；手机端由本机 llama-server 1239 提供 |
+| ASR | 基础包内置轻量流式 ASR（约 24MB）；设置页可下载 SenseVoice int8（228MB）增强包 | SenseVoice-Small 增量 + Qwen3-ASR 日终（auto，未装回退 Fun-ASR-Nano） | 手机内存/体积受限，228MB 是端侧可行上限；Mac 端模型放独立子进程运行、空闲整进程退出 |
+| LLM 清洗 | 可选端侧 GGUF 模型（llama.cpp，32K 上下文；未装/未启动时规则清洗） | Qwen3.5-4B-4bit（2.9GB，mlx-lm） | 按端侧资源分别选型：手机侧重体积与内存，Mac 侧重速度与效果；手机端由本机 llama-server 1239 提供 |
 | TTS | 无（手机只采集） | Ming-3.0-tts-0.5B 常驻子进程或系统 say | 播报在 Mac 端，模型不占主服务进程内存 |
 
 - 手机端 SenseVoice int8 是**推理模型，不能微调**；行业词的补救在文本层做（行业术语表与同音错字映射，由清洗模型纠正）。
@@ -349,7 +348,7 @@ bash tools/check-version.sh
 
 # 2) 服务存活（本地自签证书加 -k）
 curl -sk https://127.0.0.1:8766/v1/health
-# 期望：{"ok":true,"status":"ok","version":"0.3.0"}
+# 期望：{"ok":true,"status":"ok","version":"0.4.0"}
 
 # 3) 单元测试
 PYTHONPATH=server python3 -m unittest discover -s server/tests

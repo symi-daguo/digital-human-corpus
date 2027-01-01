@@ -25,7 +25,7 @@
 | --- | --- | --- | --- |
 | `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` | 离线 ASR | 229M | [sherpa-onnx 模型库](https://github.com/k2-fsa/sherpa-onnx/releases) |
 | `FunASR-nano-onnx` | 二级 ASR（可选，提升准确率）；`Qwen3-0.6B/` 下必须含 `vocab.json` 与 `merges.txt`，缺失任一文件时服务端自动降级保留增量转写（不会崩溃） | 1.5G | ModelScope / HuggingFace |
-| `speaker_ecapa.onnx` | 声纹（说话人分离） | 37.8 MB | speechbrain / 手机端分片在 `tools/model-parts/speaker/` |
+| `speaker_ecapa.onnx` | 声纹（说话人分离） | 37.8 MB | speechbrain / 手机端随「语音增强包」下载，不入 APK |
 | `silero_vad.onnx` | 语音活动检测 | 2.2M | 仓库已含（`app/app/src/main/assets/`） |
 | `audio_tagging` | 非人声过滤 | 247M | YAMNet / AST |
 | `Qwen3.5-4B-4bit` | 文本清洗 / 日报 / 对话 | 2.9G | HuggingFace（mlx-community） |
@@ -34,8 +34,7 @@
 
 **判据**：`ls ~/Library/Application\ Support/DigitalHuman/models/` 能看到上表目录。
 
-> **构建手机 APK 前必做**：先执行 `bash tools/restore-speaker-model.sh` 把 `tools/model-parts/speaker/` 的分片还原并校验到
-> `app/app/src/main/assets/speaker/speaker_ecapa.onnx`（Gradle `preBuild` 会检查文件存在）。分片本身不在 `assets/` 内，不会重复打进 APK。
+> **手机基础包模型（0.4.0 起）**：APK 只内置 `app/app/src/main/assets/asr_light/` 的轻量流式 ASR（约 24 MB，已入库，Gradle `preBuild` 会检查 4 个文件存在）；SenseVoice 与声纹不在 APK 内，手机设置 → 语音与角色 → 离线语音增强包按需下载（约 188 MB，见 README 模型清单）。无需再为构建而执行 `tools/restore-speaker-model.sh`。
 > 此外，release 构建的 `BuildConfig.DEFAULT_MAC_HOST` 固定为空串（不会把构建机 `dh.properties` 里的局域网地址编译进发布包）；
 > 手机首次安装后在「设置 → Mac 服务连接」里填 Mac 地址即可。
 > 个人昵称唤醒词默认不入代码：Mac 侧在本地 `env.local` 配 `DH_TALK_ALIAS_GROUPS_JSON='{"你的昵称":["你的昵称","同音字"]}'` 与
@@ -136,7 +135,8 @@ adb logcat -d | grep "recordLoop 开始"
 
 ### 3.4 端侧模型（可选）
 
-若希望手机端离线清洗，需要自行准备端侧 GGUF 模型并通过 `llama-server` 暴露本机 `127.0.0.1:1239`；未拉起时 App 自动回退规则清洗，不影响采集与文字稿生成。
+- **离线语音增强包**：设置 → 语音与角色 → 离线语音增强包 → 下载语音增强包（188 MB，解压 266 MB，SHA256 校验；占应用私有目录，无需存储权限）。安装后恢复 SenseVoice 高精度转写与本机声纹；未安装时基础轻量流式 ASR 仍可离线识别，声纹暂不可用。
+- **离线清洗 LLM**：需自行准备端侧 GGUF 模型并通过 `llama-server` 暴露本机 `127.0.0.1:1239`；未拉起时 App 自动回退规则清洗，不影响采集与文字稿生成。
 
 ---
 
