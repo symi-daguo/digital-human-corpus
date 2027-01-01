@@ -5,6 +5,27 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.0] - 2027-01-01
+
+### 新增
+
+- **手机可选「精准语音包」（Qwen3-ASR-0.6B int8）**：设置 → 语音与角色新增卡片，按本机内存与可用存储给出建议（≥8 GB 且 ≥2.5 GB 可用存储推荐；6–8 GB 可安装；<6 GB 不建议）。下载 851,917,495 字节（约 812 MB，解压约 941 MB），SHA256 `cda9f7bc5541808c92813dbdf90c585537d8ac26b07f272cb9be437faaaeac5e`；安装包经 GitHub Release 资产（`model-packs-v1`，经 gh-proxy.com 主源）+ `cnsymi.cn` 站点直链回退，支持断点续传与 SHA256 校验。
+- **ASR 优先级**：精准包（Qwen3-ASR）> 离线语音增强包（SenseVoice + 声纹）> 内置轻量流式 ASR；卸载后自动回退。
+- **重型后端内存策略**：Qwen3-ASR 不在启动时预热；冷加载约 1.5 GB（实测 PSS 1.54 GB / Native 1.42 GB）；连续转写 native 超 2.2 GB 或满 8 段立即重建回收，空闲 60 秒自动整引擎释放（实测释放后 PSS 回到约 190 MB）。
+- **多源下载与并发防护**：`ModelPackManager` 统一下载器 `fetchToFile`，校验 `Content-Range` 起点与目标字节数；重复点击/并发下载用 AtomicBoolean 锁拒绝；下载临时文件异常（≥ 目标大小或续传起点不一致）自动清理重下。
+
+### 修复
+
+- 修掉 0.5.0 开发期实测抓出的两个下载缺陷：页面作用域取消后阻塞 IO 仍继续写同一 tmp 导致文件超长（962,673,626 / 851,917,495）；续传未校验 `Content-Range` 起点。语音增强包下载同步受益。
+
+### 验证（Redmi 25053RT47C，Android 17，0.5.0 / versionCode 162）
+
+- Gradle `:app:testDebugUnitTest :app:assembleRelease` 通过，JVM 单测 12/12；APK **79,238,199 字节**（约 75.57 MiB），SHA256 `aeecb88bf69db51684d846d2e25fc0f01f3bf2acfd1333790dd289b56ef3b3b2`。
+- 真机应用内下载安装：gh-proxy 主源速率约 50–90 MB/s，812 MB 下载 + 解压 + 校验全程约 1.5 分钟；安装后设置页显示「已安装：离线转写使用 Qwen3-ASR（0.6B）」。
+- 真机识别实测：5.6s 中文样本冷加载 4.44s、热态 1.34–1.57s（RTF 0.24–0.28），文本正确；19s 英文样本 4.26s（RTF 0.224），与 Mac 端 Qwen3-ASR 结果一致；17s 混合语种样本输出正确（此前「俄语」误判为测试脚本把 44.1kHz 音频按 16kHz 送检所致，非模型问题）。
+- 内存实测：单次冷加载 PSS 1.54 GB / RSS 1.67 GB；连续 7 段 Native 稳定在 1.57 GB，第 8 段触发重建；19s 长段 Native 升至 2,315 MB 立即触发 `native>2200MB` 重建；空闲 60 秒日志「ASR 重型后端空闲 60s，已释放内存」，PSS 回到 190 MB。
+- 双前台服务（Guard / Capture）保持运行，采集循环正常，无 FATAL EXCEPTION / 应用 Error。
+
 ## [0.4.1] - 2027-01-01
 
 ### 新增与改进

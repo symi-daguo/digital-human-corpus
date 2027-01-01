@@ -29,7 +29,7 @@
 | --- | --- | --- | --- | --- |
 | 流式 Zipformer 中文 14M（int8 ONNX ×3） | 手机基础离线 ASR（无服务端兜底） | Apache-2.0 | k2-fsa/sherpa-onnx Release `asr-models`：`sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-mobile.tar.bz2` | ✅ 已入库（约 24 MB，`app/app/src/main/assets/asr_light/`） |
 | SenseVoice-Small | 增量轮 ASR（快）；手机可选「语音增强包」 | 《FunASR 模型开源协议 v1.1》（允许使用/修改/分发，需署名出处与作者） | 阿里 FunASR / ModelScope `iic/SenseVoiceSmall` | ❌ 228 MB，不入 APK；手机端在应用内按需下载，Mac 自行下载 |
-| Qwen3-ASR-0.6B（int8 ONNX） | 日终轮首选 ASR（`auto` 模式下模型齐全时优先，支持热词与多语种） | Apache-2.0 | 原模型 `Qwen/Qwen3-ASR-0.6B`；int8 ONNX 包 `k2-fsa/sherpa-onnx` Release `asr-models`（`sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2`） | ❌ 需自行下载 |
+| Qwen3-ASR-0.6B（int8 ONNX） | 手机可选「精准语音包」；Mac 日终轮首选 ASR（`auto` 模式下模型齐全时优先，支持热词与多语种） | Apache-2.0 | 原模型 `Qwen/Qwen3-ASR-0.6B`；int8 ONNX 包 `k2-fsa/sherpa-onnx` Release `asr-models`（`sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2`） | ❌ 不入 APK；手机端应用内按需下载「精准语音包」（约 812 MB 压缩包，解压约 941 MB），Mac 自行下载 |
 | Fun-ASR-Nano-2512 | 日终轮备选 ASR（Qwen3-ASR 未安装时自动使用，带热词） | Apache-2.0 | HuggingFace `FunAudioLLM/Fun-ASR-Nano-2512` | ❌ 需自行下载 |
 | Silero VAD (onnx) | 手机端 VAD | MIT | `snakers4/silero-vad` Releases | ✅ 已入库（2.2 MB） |
 | 3D-Speaker ERes2Net base 200k (onnx) | 说话人声纹 embedding（512 维） | Apache-2.0 | 阿里 3D-Speaker（经 sherpa-onnx 导出；文件名沿用旧称 `speaker_ecapa.onnx`，架构是 ERes2Net 不是 ECAPA-TDNN） | ❌ 基础 APK 不含；随手机「语音增强包」下载（37.8 MB） |

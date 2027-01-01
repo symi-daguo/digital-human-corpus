@@ -4,6 +4,10 @@ import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import com.symi.digitalhuman.audio.AsrEngine
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * 本机处理管线：ASR（原始稿，随叫随到）→ 清洗（干净稿，空闲时跑）。
@@ -42,6 +46,43 @@ object LocalPipeline {
     private const val ASR_NATIVE_CAP_MB = 600L
     private var asrCalls = 0
 
+    /**
+     * 精准语音包（Qwen3-ASR）是重型后端：加载约 1.5GB、且不能被 600MB native 阈值每段重建。
+     * 策略改为「按需加载 + 空闲 [HEAVY_IDLE_RELEASE_SEC] 秒整引擎释放」，把内存还给系统。
+     */
+    private const val HEAVY_IDLE_RELEASE_SEC = 60L
+    /** 重型后端连续转写会累积 ORT arena（实测单次冷加载 1.5GB，多次/长音频后涨到 3.4GB），到阈值立即重建回收。 */
+    private const val HEAVY_NATIVE_CAP_MB = 2200L
+    private const val HEAVY_RECYCLE_CALLS = 8
+    private val idleScheduler = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "asr-idle-release").apply { isDaemon = true }
+    }
+    @Volatile
+    private var idleReleaseFuture: ScheduledFuture<*>? = null
+
+    private fun cancelIdleRelease() {
+        idleReleaseFuture?.cancel(false)
+        idleReleaseFuture = null
+    }
+
+    private fun scheduleIdleRelease(engine: AsrEngine) {
+        cancelIdleRelease()
+        idleReleaseFuture = idleScheduler.schedule({
+            runBlocking {
+                asrMutex.lock()
+                try {
+                    if (asr === engine) {
+                        runCatching { engine.close() }
+                        asr = null
+                        Log.i(TAG, "ASR 重型后端空闲 ${HEAVY_IDLE_RELEASE_SEC}s，已释放内存")
+                    }
+                } finally {
+                    asrMutex.unlock()
+                }
+            }
+        }, HEAVY_IDLE_RELEASE_SEC, TimeUnit.SECONDS)
+    }
+
     @Volatile
     private var llmActive = false
 
@@ -66,9 +107,25 @@ object LocalPipeline {
             try {
                 val engine = asr ?: AsrEngine(context).also {
                     asr = it
-                    Log.i(TAG, "ASR 首次加载完成（之后常驻）")
+                    Log.i(TAG, "ASR 首次加载完成（${it.backend}）")
                 }
+                cancelIdleRelease()
                 val out = block(engine)
+                if (engine.heavy) {
+                    // 精准包：冷加载约 1.5GB；连续转写涨到阈值/段数就立即重建回收，否则空闲 60 秒整引擎释放
+                    asrCalls++
+                    val heavyNativeMb = android.os.Debug.getNativeHeapAllocatedSize() / 1048576L
+                    if (heavyNativeMb > HEAVY_NATIVE_CAP_MB || asrCalls >= HEAVY_RECYCLE_CALLS) {
+                        val why = if (heavyNativeMb > HEAVY_NATIVE_CAP_MB) "native>${HEAVY_NATIVE_CAP_MB}MB" else "满${HEAVY_RECYCLE_CALLS}段"
+                        asrCalls = 0
+                        runCatching { engine.close() }
+                        asr = null
+                        Log.i(TAG, "ASR 重型后端重建（$why）: native ${heavyNativeMb}MB，下次转写按需重载")
+                    } else {
+                        scheduleIdleRelease(engine)
+                    }
+                    return out
+                }
                 asrCalls++
                 val nativeMb = android.os.Debug.getNativeHeapAllocatedSize() / 1048576L
                 val longAudio = engine.recycleDue
@@ -93,8 +150,12 @@ object LocalPipeline {
         }
     }
 
-    /** 预热：启动采集时后台加载一次，避免第一段等 1-2 秒。 */
+    /** 预热：启动采集时后台加载一次，避免第一段等 1-2 秒；已装精准包则不预热（1.5GB 按需加载）。 */
     suspend fun warmUp(context: Context) {
+        if (ModelPackManager.isQwenInstalled(context)) {
+            Log.i(TAG, "已安装精准语音包：跳过启动预热，转写时按需加载、空闲释放")
+            return
+        }
         runCatching {
             asrMutex.lock()
             try {
@@ -140,6 +201,8 @@ object LocalPipeline {
 
     /** 显式释放 ASR（只在「长时间空闲」时调，别在每段之后调）。 */
     fun releaseAsr() {
+        cancelIdleRelease()
+        asrCalls = 0
         asr?.let {
             it.close()
             asr = null

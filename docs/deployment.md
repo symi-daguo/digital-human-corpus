@@ -34,7 +34,7 @@
 
 **判据**：`ls ~/Library/Application\ Support/DigitalHuman/models/` 能看到上表目录。
 
-> **手机基础包模型（0.4.0 起）**：APK 只内置 `app/app/src/main/assets/asr_light/` 的轻量流式 ASR（约 24 MB，已入库，Gradle `preBuild` 会检查 4 个文件存在）；SenseVoice 与声纹不在 APK 内，手机设置 → 语音与角色 → 离线语音增强包按需下载（约 188 MB，见 README 模型清单）。无需再为构建而执行 `tools/restore-speaker-model.sh`。
+> **手机基础包模型（0.4.0 起）**：APK 只内置 `app/app/src/main/assets/asr_light/` 的轻量流式 ASR（约 24 MB，已入库，Gradle `preBuild` 会检查 4 个文件存在）；SenseVoice、声纹与 Qwen3-ASR 不在 APK 内，手机设置 → 语音与角色 → 「离线语音增强包」（约 188 MB）与「精准语音包」（约 812 MB）按需下载（见 README 模型清单）。无需再为构建而执行 `tools/restore-speaker-model.sh`。
 > 此外，release 构建的 `BuildConfig.DEFAULT_MAC_HOST` 固定为空串（不会把构建机 `dh.properties` 里的局域网地址编译进发布包）；
 > 手机首次安装后在「设置 → Mac 服务连接」里填 Mac 地址即可。
 > 个人昵称唤醒词默认不入代码：Mac 侧在本地 `env.local` 配 `DH_TALK_ALIAS_GROUPS_JSON='{"你的昵称":["你的昵称","同音字"]}'` 与
@@ -136,6 +136,7 @@ adb logcat -d | grep "recordLoop 开始"
 ### 3.4 端侧模型（可选）
 
 - **离线语音增强包**：设置 → 语音与角色 → 离线语音增强包 → 下载语音增强包（188 MB，解压 266 MB，SHA256 校验；占应用私有目录，无需存储权限）。安装后恢复 SenseVoice 高精度转写与本机声纹；未安装时基础轻量流式 ASR 仍可离线识别，声纹暂不可用。
+- **精准语音包（0.5.0，可选）**：设置 → 语音与角色 → 精准语音包（Qwen3-ASR）→ 下载精准语音包（812 MB，解压 941 MB，SHA256 校验）。安装后离线转写优先走 Qwen3-ASR-0.6B（长段不吞字、静音无幻觉，精度最高）；冷加载约 1.5 GB，连续转写 native 超 2.2 GB 或满 8 段立即重建，空闲 60 秒自动整引擎释放；建议 ≥8 GB 内存且 ≥2.5 GB 可用存储的机型安装，低内存机型不建议。下载主源为 GitHub Release（经 gh-proxy），站点直链自动回退。
 - **离线清洗 LLM**：需自行准备端侧 GGUF 模型并通过 `llama-server` 暴露本机 `127.0.0.1:1239`；未拉起时 App 自动回退规则清洗，不影响采集与文字稿生成。
 
 ---

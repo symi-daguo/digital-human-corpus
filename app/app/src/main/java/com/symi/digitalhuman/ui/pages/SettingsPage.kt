@@ -200,6 +200,7 @@ fun SettingsPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
                 windowSizeClass = wsc,
                 cards = listOfNotNull(
                     { VoicePackCard() },
+                    { QwenPackCard() },
                     { VoiceprintCard(vm) },
                     if (hasServerCards) ({ IndustryCard(vm) }) else null,
                     { TalkCard(vm, draft) { draft = it } },
@@ -1000,6 +1001,127 @@ private fun VoicePackCard() {
         Spacer(Modifier.height(6.dp))
         Text(
             "${ModelPackManager.VOICE_UI_SIZE}；包体只占应用私有目录、不需要存储权限，建议在 Wi-Fi 下下载。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Glass.TextFaint,
+        )
+        msg?.let { m ->
+            Spacer(Modifier.height(8.dp))
+            InsetCard {
+                Text(
+                    m,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (msgOk) Glass.Green else Glass.Red,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QwenPackCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var installed by remember { mutableStateOf(ModelPackManager.isQwenInstalled(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var msgOk by remember { mutableStateOf(true) }
+    val rec = remember { ModelPackManager.recommendQwen(ctx) }
+    GlassCard {
+        SectionTitle("精准语音包（Qwen3-ASR）", accent = Glass.Indigo)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (installed)
+                    "已安装：离线转写使用 Qwen3-ASR（0.6B），长段不吞字、不复读，精度最高；冷加载约 1.5 GB，连续转写超阈值自动重建、空闲 60 秒释放内存。"
+                else
+                    "未安装：当前由离线语音增强包 / 轻量 ASR 兜底；安装后离线终稿精度最高（长段不吞字、静音无幻觉），需约 2.4 GB 空间。",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+                modifier = Modifier.weight(1f),
+            )
+            if (rec.recommended && !installed) {
+                Spacer(Modifier.width(8.dp))
+                Pill(label = "推荐安装", tone = PillTone.Positive)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            rec.summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (rec.canInstall) Glass.TextDim else Glass.Amber,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (busy) {
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = Glass.Indigo,
+                trackColor = Glass.Surface2,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (progress > 100) "校验通过，正在解压安装…" else "下载精准语音包 $progress%",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton(
+                if (installed) "重新下载" else "下载精准语音包",
+                onClick = {
+                    busy = true
+                    progress = 0
+                    msg = null
+                    scope.launch {
+                        val r = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ModelPackManager.downloadQwen(ctx) { p ->
+                                main.post { progress = p }
+                            }
+                        }
+                        busy = false
+                        installed = ModelPackManager.isQwenInstalled(ctx)
+                        msgOk = r.isSuccess
+                        msg = r.fold(
+                            { "安装完成：Qwen3-ASR 精准转写已生效（空闲 60 秒释放内存），无需重启 App" },
+                            { "下载/安装失败：${it.message ?: "未知错误"}（已保留断点，可再点重试）" },
+                        )
+                    }
+                },
+                enabled = !busy && rec.canInstall,
+                accent = Glass.Indigo,
+                modifier = Modifier.weight(1f),
+            )
+            if (installed) {
+                GhostButton(
+                    "移除",
+                    onClick = {
+                        busy = true
+                        msg = null
+                        scope.launch {
+                            val r = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                ModelPackManager.uninstallQwen(ctx)
+                            }
+                            busy = false
+                            installed = ModelPackManager.isQwenInstalled(ctx)
+                            msgOk = r.isSuccess
+                            msg = r.fold(
+                                { "已移除，回退到离线语音增强包 / 轻量识别" },
+                                { "移除失败：${it.message ?: "未知错误"}" },
+                            )
+                        }
+                    },
+                    enabled = !busy,
+                    accent = Glass.Red,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${ModelPackManager.QWEN_UI_SIZE}；安装后优先于离线语音增强包（更准但更慢）；仅占应用私有目录、不需要存储权限，建议在 Wi-Fi 下下载。",
             style = MaterialTheme.typography.bodySmall,
             color = Glass.TextFaint,
         )

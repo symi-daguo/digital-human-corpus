@@ -6,6 +6,7 @@ import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
@@ -16,10 +17,12 @@ import java.io.File
 /**
  * 本机 ASR（sherpa-onnx），两级：
  *
- * 1. 已安装「语音增强包」→ OfflineRecognizer + SenseVoice int8（原线上精度，228MB，从
+ * 1. 已安装「精准语音包」（0.5.0）→ OfflineRecognizer + Qwen3-ASR-0.6B int8（filesDir/model-packs/qwen3/），
+ *    离线精度最高，但加载后约 1.5GB、速度较慢；[heavy] = true，由 LocalPipeline 空闲 60 秒后释放内存。
+ * 2. 已安装「语音增强包」→ OfflineRecognizer + SenseVoice int8（原线上精度，228MB，从
  *    filesDir/model-packs/voice/sensevoice/ 加载，filesystem 路径，不占 APK）。
- * 2. 未安装增强包 → 轻量流式 ASR（assets/asr_light 下 4 个文件，约 24MB）兜底，保证没有服务端
- *    也能离线识别；精度低于 SenseVoice，用户在设置页按需下载增强包即可升级。
+ * 3. 未安装任何包 → 轻量流式 ASR（assets/asr_light 下 4 个文件，约 24MB）兜底，保证没有服务端
+ *    也能离线识别；精度低于 SenseVoice，用户在设置页按需下载增强包/精准包即可升级。
  *
  * 旧版固定从 assets 加载 SenseVoice；0.4.0 起基础包不再内置 228MB 模型。
  * 通过 `OfflineRecognizer(null, config)` / `OnlineRecognizer(assets, config)` 区分文件/asset。
@@ -31,12 +34,50 @@ class AsrEngine(context: Context, numThreads: Int = 2) : AutoCloseable {
     private val online: OnlineRecognizer?
 
     val backend: String
+    /** 重型后端（Qwen3-ASR）：加载约 1.5GB，LocalPipeline 按需加载、空闲释放，不按段数重建。 */
+    val heavy: Boolean
 
     init {
+        val qwenDir = File(appContext.filesDir, "model-packs/qwen3")
+        val qModel = File(qwenDir, "conv_frontend.onnx")
+        val qEnc = File(qwenDir, "encoder.int8.onnx")
+        val qDec = File(qwenDir, "decoder.int8.onnx")
+        val qTokDir = File(qwenDir, "tokenizer")
+        val qTokVocab = File(qTokDir, "vocab.json")
+        val qTokMerges = File(qTokDir, "merges.txt")
         val packDir = File(appContext.filesDir, "model-packs/voice")
         val svModel = File(packDir, "sensevoice/model.int8.onnx")
         val svTokens = File(packDir, "sensevoice/tokens.txt")
-        if (svModel.isFile && svModel.length() > 0L && svTokens.isFile) {
+        if (qModel.isFile && qModel.length() > 0L && qEnc.isFile && qEnc.length() > 0L &&
+            qDec.isFile && qDec.length() > 0L && qTokVocab.isFile && qTokMerges.isFile
+        ) {
+            offline = OfflineRecognizer(
+                null,
+                OfflineRecognizerConfig(
+                    modelConfig = OfflineModelConfig(
+                        qwen3Asr = OfflineQwen3AsrModelConfig(
+                            convFrontend = qModel.absolutePath,
+                            encoder = qEnc.absolutePath,
+                            decoder = qDec.absolutePath,
+                            tokenizer = qTokDir.absolutePath,
+                            maxTotalLen = 512,
+                            maxNewTokens = 256,
+                            temperature = 1e-6f,
+                            topP = 0.8f,
+                            seed = 42,
+                            hotwords = "",
+                        ),
+                        numThreads = numThreads,
+                        debug = false,
+                        provider = "cpu",
+                    ),
+                    decodingMethod = "greedy_search",
+                ),
+            )
+            online = null
+            backend = "qwen3"
+            heavy = true
+        } else if (svModel.isFile && svModel.length() > 0L && svTokens.isFile) {
             offline = OfflineRecognizer(
                 null,
                 OfflineRecognizerConfig(
@@ -56,6 +97,7 @@ class AsrEngine(context: Context, numThreads: Int = 2) : AutoCloseable {
             )
             online = null
             backend = "sensevoice"
+            heavy = false
         } else {
             offline = null
             val assets = appContext.assets
@@ -78,8 +120,9 @@ class AsrEngine(context: Context, numThreads: Int = 2) : AutoCloseable {
                 ),
             )
             backend = "light"
+            heavy = false
         }
-        Log.i(TAG, "ASR 后端=$backend")
+        Log.i(TAG, "ASR 后端=$backend heavy=$heavy")
     }
 
     /**
