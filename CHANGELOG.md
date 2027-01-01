@@ -5,6 +5,20 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.1] - 2027-01-01
+
+### 新增与改进
+
+- **按手机内存/存储推荐语音增强包**：设置页卡片读取本机总内存与 `filesDir` 可用存储，显示建议——≥6GB「推荐/建议安装」并显示推荐徽标（6–8GB 提示可能被后台回收），<6GB「建议保持轻量基础包」，可用存储 <600MB 时禁用下载并提示清理空间；下载后仍可在同一卡片移除。
+- **线上展示页文案同步**：`docs/showcase/index.html` 把旧「318 MiB / APK 内置 SenseVoice 与声纹」全部改为「约 76 MiB 轻量离线识别 + 应用内可选语音增强包（约 188 MB）」，并同步模型权重边界与 FAQ 说明。
+- **版本文档同步**：VERSION / Android（versionCode 161）/ 桌面壳 / Skill / README / NOTICE / 部署文档统一到 0.4.1。
+
+### 验证
+
+- Gradle `:app:testDebugUnitTest :app:assembleRelease` 通过，JVM 单测 12/12；APK 79,238,199 字节（约 75.57 MiB），SHA256 `594721cd2f3b65e9b4ecfd2d637c8b819973ba3cf32126125612fcde9f77ebca`。
+- **50 段现场录音对照（2–15s，合计 244s）**：轻量 14M ASR 空输出 **16/50**（RTF 0.012）；SenseVoice 空输出 **0/50**（RTF 0.017）；Qwen3-ASR-0.6B 空输出 **11/50**（RTF 0.113）。结论：轻量 ASR 只能当无包保底，不能替代增强包；因此把「推荐安装」阈值下调为 ≥6GB，避免伙伴误以为基础包已够精准。
+- 真机 Redmi 25053RT47C 覆盖安装 `versionName=0.4.1`；设置 → 语音与角色实测显示「已安装：SenseVoice + 声纹」与「本机约 10 GB 内存：推荐安装，离线高精度转写与声纹都可用（常驻约 300–500 MB）」；Guard/Capture 双前台服务运行、采集循环正常。
+
 ## [0.4.0] - 2027-01-01
 
 ### 新增与改进

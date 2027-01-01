@@ -4,11 +4,11 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.4.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+**当前版本：0.4.1**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
 
 > **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
-> **发布说明**：Android 0.4.0 安装包（arm64）在 Release **`android-v0.4.0`**，Windows / Linux 桌面壳在 **`desktop-v0.4.0`**（均与主线 `0.4.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
+> **发布说明**：Android 0.4.1 安装包（arm64）在 Release **`android-v0.4.1`**，Windows / Linux 桌面壳在 **`desktop-v0.4.1`**（均与主线 `0.4.1` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
 >
 > **本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。**
 
@@ -95,7 +95,7 @@ digital-human-corpus/
 > 0.4.0 起基础手机 APK 只带约 24 MB 轻量流式 ASR（APK 约 76 MiB，原 318 MiB）；SenseVoice 与声纹移入
 > 「离线语音增强包」（`https://www.cnsymi.cn/digital-human-corpus/models/phone-voice-pack-v1.zip`，
 > 约 188 MB，解压约 266 MB，SHA256 `07c1df5d9362bd2d5fbc8d91922733f0f0f85cabe6d01e2d050a13167d966c80`）。
-> 手机设置 → 语音与角色 → 离线语音增强包可一键下载/移除；未安装时基础轻量 ASR 仍可离线识别，但精度较低且声纹暂不可用。
+> 手机设置 → 语音与角色 → 离线语音增强包可一键下载/移除；未安装时基础轻量 ASR 仍可离线识别，但精度较低且声纹暂不可用。卡片会按本机总内存与可用存储给出「推荐安装 / 可安装 / 保持轻量」建议（≥6GB 推荐，<6GB 建议轻量；<600MB 可用存储时禁止下载）。
 > 各模型下载与配置步骤见 [`docs/deployment.md`](docs/deployment.md) 与 [`server/README.md`](server/README.md)。
 
 ### 本地 LLM 后端选型
@@ -348,7 +348,7 @@ bash tools/check-version.sh
 
 # 2) 服务存活（本地自签证书加 -k）
 curl -sk https://127.0.0.1:8766/v1/health
-# 期望：{"ok":true,"status":"ok","version":"0.4.0"}
+# 期望：{"ok":true,"status":"ok","version":"0.4.1"}
 
 # 3) 单元测试
 PYTHONPATH=server python3 -m unittest discover -s server/tests

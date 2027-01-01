@@ -53,6 +53,41 @@ object ModelPackManager {
         return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
+    data class VoiceRecommendation(
+        val totalRamGb: Int,
+        val freeStorageMb: Long,
+        val recommended: Boolean,
+        val canInstall: Boolean,
+        val summary: String,
+    )
+
+    /** 按手机总内存与可用存储给出增强包建议（0.4.1，用户要求按机型内存推荐）。 */
+    fun recommendVoice(ctx: Context): VoiceRecommendation {
+        val ramGb = try {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            (mi.totalMem / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(1)
+        } catch (_: Exception) {
+            0
+        }
+        val freeMb = try {
+            val stat = android.os.StatFs(ctx.filesDir.absolutePath)
+            stat.availableBytes / (1024L * 1024L)
+        } catch (_: Exception) {
+            0L
+        }
+        val canInstall = freeMb >= 600L
+        val recommended = canInstall && ramGb >= 6
+        val summary = when {
+            !canInstall -> "可用存储仅 ${freeMb} MB，需至少 600 MB 才能下载/解压；请先清理空间"
+            ramGb >= 8 -> "本机约 ${ramGb} GB 内存：推荐安装，离线高精度转写与声纹都可用（常驻约 300–500 MB）"
+            ramGb >= 6 -> "本机约 ${ramGb} GB 内存：建议安装以恢复高精度与声纹；后台内存紧张时可能被系统回收并自动回退轻量识别"
+            else -> "本机约 ${ramGb} GB 内存：建议保持轻量基础包（轻量识别准确率有限）；如确需声纹可自行安装，但后台更容易被系统回收"
+        }
+        return VoiceRecommendation(ramGb, freeMb, recommended, canInstall, summary)
+    }
+
     /**
      * 下载并安装语音增强包。**阻塞调用**，必须在 IO 线程执行。
      * @param onProgress 0..100；>100 表示正在解压（101..199，用 100 显示）。

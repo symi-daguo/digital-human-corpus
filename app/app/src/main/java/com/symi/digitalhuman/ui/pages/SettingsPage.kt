@@ -905,16 +905,30 @@ private fun VoicePackCard() {
     var progress by remember { mutableStateOf(0) }
     var msg by remember { mutableStateOf<String?>(null) }
     var msgOk by remember { mutableStateOf(true) }
+    val rec = remember { ModelPackManager.recommendVoice(ctx) }
     GlassCard {
         SectionTitle("离线语音增强包", accent = Glass.Teal)
         Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (installed)
+                    "已安装：SenseVoice + 声纹。离线转写使用完整精度，声纹已启用。"
+                else
+                    "未安装：当前用轻量 ASR 兜底，没有服务端也能离线识别；安装后恢复高精度转写与本地声纹。",
+                style = MaterialTheme.typography.bodySmall,
+                color = Glass.TextDim,
+                modifier = Modifier.weight(1f),
+            )
+            if (rec.recommended && !installed) {
+                Spacer(Modifier.width(8.dp))
+                Pill(label = "推荐安装", tone = PillTone.Positive)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         Text(
-            if (installed)
-                "已安装：SenseVoice + 声纹。离线转写使用完整精度，声纹已启用。"
-            else
-                "未安装：当前用轻量 ASR 兜底，没有服务端也能离线识别；安装后恢复高精度转写与本地声纹。",
+            rec.summary,
             style = MaterialTheme.typography.bodySmall,
-            color = Glass.TextDim,
+            color = if (rec.canInstall) Glass.TextDim else Glass.Amber,
         )
         Spacer(Modifier.height(10.dp))
         if (busy) {
@@ -954,7 +968,7 @@ private fun VoicePackCard() {
                         )
                     }
                 },
-                enabled = !busy,
+                enabled = !busy && rec.canInstall,
                 accent = Glass.Teal,
                 modifier = Modifier.weight(1f),
             )
