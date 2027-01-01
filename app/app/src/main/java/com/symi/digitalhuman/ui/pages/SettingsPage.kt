@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -154,78 +156,171 @@ fun SettingsPage(wsc: WindowSizeClass, vm: AppViewModel = viewModel()) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        AdaptiveCards(
-            windowSizeClass = wsc,
-            // 2026-12-02 精简：本机模式下隐藏 3 个 Mac 专用卡
-            // （Mac 服务连接 / 数据备份 / 今日洞察），14 张降到 11 张。
-            // 这三张在本机模式下数据源都不存在，显示出来只会让客户困惑。
-            cards = listOfNotNull(
-                { ModeCard(draft) { draft = it } },
-                { AgentCard(vm, draft) },
-                { TriggerCard(draft) { draft = it } },
-                { KeepAliveCard() },
-                // 本机模式下隐藏 3 张 Mac 专用卡（2026-12-02 精简：14 → 11）
-                if (draft.computeMode != "PHONE")
-                    ({ MacConnectionCard(vm, draft) { draft = it } }) else null,
-                { VoiceprintCard(vm) },
-                // 行业词表是**服务端**概念（server/industries/*.txt + /api/industries），
-                // 本机模式没有服务端，点了只会一直显示「还没连上 Mac，连上后可在这里切换行业」。
-                // 本机模式下隐藏（2026-12-03）—— 手机侧的术语纠正用的是 App 内置的
-                // TERM_FIX 词表，与行业词表无关。
-                if (draft.computeMode != "PHONE")
-                    ({ IndustryCard(vm) }) else null,
-                { TalkCard(vm, draft) { draft = it } },
-                { CaptureWindowCard(draft) { draft = it } },
-                { DailyFlowCard(draft) { draft = it } },
-                { StorageCard(vm, draft) { draft = it } },
-                if (draft.computeMode != "PHONE")
-                    ({ BackupCard(vm) }) else null,
-                if (draft.computeMode != "PHONE")
-                    ({ InsightsCard(vm) }) else null,
-                {
-                    GlassCard {
-                        SectionTitle("保存", accent = Glass.Indigo)
-                        Spacer(Modifier.height(12.dp))
-                        // 有非法值时直接禁用保存，并在按钮上方说明原因。
-                        // 让用户「改不了」比让他「改了但用不了」好得多：
-                        // 空间 ID 填错的后果是之后**所有**请求 403，而报错文案
-                        // 只会说「连不上 Mac 服务」，根本指不回这一栏。
-                        val tidErr = tenantIdError(draft.tenantId)
-                        if (tidErr != null) {
-                            Text(
-                                "空间 ID 不合法：$tidErr",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Glass.Red,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PrimaryButton(
-                                "保存设置",
-                                onClick = { vm.saveSettings(draft) },
-                                enabled = dirty && tidErr == null,
-                                accent = Glass.Teal,
-                                modifier = Modifier.weight(1f),
-                            )
-                            GhostButton(
-                                "还原",
-                                onClick = { draft = saved },
-                                enabled = dirty,
-                                accent = Glass.Red,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Pill(
-                            if (saved.paused) "当前状态：已暂停" else "当前状态：运行中",
-                            tone = if (saved.paused) PillTone.Pending else PillTone.Positive,
-                            showDot = true,
-                        )
-                    }
-                },
-            ),
-        )
+        // 设置项分组折叠（2027-01-01，0.3.0）：
+        // 17 张卡平铺会拉出很长一屏，常用项被埋。改为「组标题一行 + 展开后才显示卡片」，
+        // 默认只展开「服务与连接」，其余收起；本机模式下自动隐藏服务端专用组/卡。
+        val hasServerCards = draft.computeMode != "PHONE"
+        SettingsGroup(
+            title = "服务与连接",
+            summary = "算力模式、Mac 服务连接、Agent 接入",
+        ) {
+            AdaptiveCards(
+                windowSizeClass = wsc,
+                cards = listOfNotNull(
+                    { ModeCard(draft) { draft = it } },
+                    if (hasServerCards)
+                        ({ MacConnectionCard(vm, draft) { draft = it } }) else null,
+                    { AgentCard(vm, draft) },
+                ),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        SettingsGroup(
+            title = "采集与触发",
+            summary = "触发方式、采集时段、每日流程",
+        ) {
+            AdaptiveCards(
+                windowSizeClass = wsc,
+                cards = listOf(
+                    { TriggerCard(draft) { draft = it } },
+                    { CaptureWindowCard(draft) { draft = it } },
+                    { DailyFlowCard(draft) { draft = it } },
+                ),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        SettingsGroup(
+            title = "语音与角色",
+            summary = "声纹角色、行业词表、实时对话",
+        ) {
+            AdaptiveCards(
+                windowSizeClass = wsc,
+                cards = listOfNotNull(
+                    { VoiceprintCard(vm) },
+                    if (hasServerCards) ({ IndustryCard(vm) }) else null,
+                    { TalkCard(vm, draft) { draft = it } },
+                ),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        SettingsGroup(
+            title = "后台与存储",
+            summary = "后台保活、手机存储",
+        ) {
+            AdaptiveCards(
+                windowSizeClass = wsc,
+                cards = listOf(
+                    { KeepAliveCard() },
+                    { StorageCard(vm, draft) { draft = it } },
+                ),
+            )
+        }
+        if (hasServerCards) {
+            Spacer(Modifier.height(14.dp))
+            SettingsGroup(
+                title = "数据与洞察",
+                summary = "备份导出、今日洞察",
+            ) {
+                AdaptiveCards(
+                    windowSizeClass = wsc,
+                    cards = listOf(
+                        { BackupCard(vm) },
+                        { InsightsCard(vm) },
+                    ),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        GlassCard {
+            SectionTitle("保存", accent = Glass.Indigo)
+            Spacer(Modifier.height(12.dp))
+            // 有非法值时直接禁用保存，并在按钮上方说明原因。
+            // 让用户「改不了」比让他「改了但用不了」好得多：
+            // 空间 ID 填错的后果是之后**所有**请求 403，而报错文案
+            // 只会说「连不上 Mac 服务」，根本指不回这一栏。
+            val tidErr = tenantIdError(draft.tenantId)
+            if (tidErr != null) {
+                Text(
+                    "空间 ID 不合法：$tidErr",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Glass.Red,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    "保存设置",
+                    onClick = { vm.saveSettings(draft) },
+                    enabled = dirty && tidErr == null,
+                    accent = Glass.Teal,
+                    modifier = Modifier.weight(1f),
+                )
+                GhostButton(
+                    "还原",
+                    onClick = { draft = saved },
+                    enabled = dirty,
+                    accent = Glass.Red,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Pill(
+                if (saved.paused) "当前状态：已暂停" else "当前状态：运行中",
+                tone = if (saved.paused) PillTone.Pending else PillTone.Positive,
+                showDot = true,
+            )
+        }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * 设置分组（2027-01-01，0.3.0）：默认折叠成一行，点开后渲染原卡片。
+ *
+ * 与 [CollapsibleHint] 不同，这里是真正的分组折叠——折叠时只占一行，
+ * 展开后子卡保持原有 [GlassCard] 结构与双列布局。状态不持久化：
+ * 离开设置页再回来自动回到折叠态，避免下次误以为配置没加载。
+ */
+@Composable
+private fun SettingsGroup(
+    title: String,
+    summary: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        GlassCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Glass.Text,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Glass.TextDim,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "收起$title" else "展开$title",
+                    tint = Glass.TextDim,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        if (expanded) content()
     }
 }
 

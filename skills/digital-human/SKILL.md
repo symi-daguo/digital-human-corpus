@@ -1,6 +1,6 @@
 # Digital Human — 日报语料知识（只读）
 
-**服务版本：0.2.0（macOS，菜单栏 App + LaunchAgent 开机自启）。**
+**服务版本：0.3.0（macOS，菜单栏 App + LaunchAgent 开机自启）。**
 供 Hermes / Cursor Agent 等本地 Agent 学习「数字人语料采集 App」产出的日报数据。
 
 ## 契约（锁定）

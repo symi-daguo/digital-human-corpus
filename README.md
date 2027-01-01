@@ -4,11 +4,11 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.2.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+**当前版本：0.3.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
 
 > **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
-> **发布说明**：Android 0.2.0 安装包（arm64）在 Release **`android-v0.2.0`**，Windows / Linux 桌面壳在 **`desktop-v0.2.0`**（均与主线 `0.2.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
+> **发布说明**：Android 0.3.0 安装包（arm64）在 Release **`android-v0.3.0`**，Windows / Linux 桌面壳在 **`desktop-v0.3.0`**（均与主线 `0.3.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
 >
 > **本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。**
 
@@ -216,6 +216,8 @@ Windows 端本地 LLM 需要另行安装 llama.cpp 的 `llama-server.exe` 并下
 | 播报音色 | Mac 设置 | Ming 常驻子进程（自然女声，热态每句约 1.5～2.5s，空闲自动释放内存）或系统 say（秒出声） |
 | 配对 Token | Mac「配对」/ 工作台设置 | 首次启动随机生成，可一键轮换；手机设置页填入相同的值 |
 
+> 手机设置页按「服务与连接 / 采集与触发 / 语音与角色 / 后台与存储 / 数据与洞察」分组，默认全部折叠为一行摘要，点开对应组才显示卡片（0.3.0 起）；「保存设置 / 还原」始终固定在分组下方，不必翻完整页。
+
 **每天你会得到**：
 
 - 工作台「日报」页：当天对话的书面稿
@@ -347,7 +349,7 @@ bash tools/check-version.sh
 
 # 2) 服务存活（本地自签证书加 -k）
 curl -sk https://127.0.0.1:8766/v1/health
-# 期望：{"ok":true,"status":"ok","version":"0.2.0"}
+# 期望：{"ok":true,"status":"ok","version":"0.3.0"}
 
 # 3) 单元测试
 PYTHONPATH=server python3 -m unittest discover -s server/tests
