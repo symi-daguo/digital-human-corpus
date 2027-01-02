@@ -565,6 +565,9 @@ LLM_BACKEND = os.environ.get("DH_LLM_BACKEND", "mlx").strip().lower()
 # mlx-lm server：请求体 model 字段需为模型目录路径，与 LLM_MODEL 通常不同。
 # 默认置空（= 同 LLM_MODEL）：绝不把本机绝对路径写进默认值，避免换机器静默失配。
 LLM_SERVED_ID = os.environ.get("DH_LLM_SERVED_ID", "")
+# 可选 LoRA 适配器目录（传给 mlx_lm.server --adapter-path）。
+# 默认空 = 只加载基座；私有训练产物统一放仓库外目录，绝不在代码里写默认路径。
+LLM_ADAPTER_PATH = os.environ.get("DH_LLM_ADAPTER_PATH", "").strip()
 # 兼容旧变量名
 if os.environ.get("DH_OLLAMA_URL"):
     LLM_BASE_URL = os.environ["DH_OLLAMA_URL"].rstrip("/") + "/v1"
@@ -1091,6 +1094,10 @@ CONFIG_SCHEMA: list[dict] = [
          "hot": True, "local_only": True,
          "help": "mlx-lm 的 /v1/models 返回的是模型目录绝对路径，请求体里必须原样带回。"
                  "留空则与「模型名」相同。云端不要填。"},
+        {"name": "DH_LLM_ADAPTER_PATH", "label": "本地 LoRA 适配器（可选）", "type": "text",
+         "hot": False, "local_only": True,
+         "help": "mlx-lm 的 --adapter-path 目录（含 adapter_config.json 与 adapters.safetensors）。"
+                 "留空只用基座；私有训练产物请放仓库外目录，修改后需重启本地模型后端生效。"},
         {"name": "DH_LLM_TIMEOUT", "label": "超时（秒）", "type": "int", "hot": True,
          "default": "300", "min": 30, "max": 1800,
          "help": "本地 4B 模型出长正文需要时间，默认 300 秒。"},
@@ -1437,7 +1444,7 @@ def _apply_env() -> None:
     由 schema 的 restart 标记告诉 UI 去提示用户。
     """
     global TOKEN, HOST, PORT
-    global LLM_BASE_URL, LLM_MODEL, LLM_BACKEND, LLM_SERVED_ID, LLM_PROVIDER, LLM_PROTOCOL
+    global LLM_BASE_URL, LLM_MODEL, LLM_BACKEND, LLM_SERVED_ID, LLM_ADAPTER_PATH, LLM_PROVIDER, LLM_PROTOCOL
     global LLM_API_KEY, LLM_TIMEOUT, LLM_PROXY
     global ASR_BACKEND_INCREMENTAL, ASR_BACKEND_FINAL, ASR_FINAL_REWRITE
     global QWEN3_ASR_DIR, QWEN3_ASR_MAX_TOKENS, QWEN3_ASR_MAX_TOTAL_LEN
@@ -1463,6 +1470,7 @@ def _apply_env() -> None:
     LLM_MODEL = os.environ.get("DH_LLM_MODEL", "qwen3.5-4b")
     LLM_BACKEND = os.environ.get("DH_LLM_BACKEND", "mlx").strip().lower()
     LLM_SERVED_ID = os.environ.get("DH_LLM_SERVED_ID", "")
+    LLM_ADAPTER_PATH = os.environ.get("DH_LLM_ADAPTER_PATH", "").strip()
     LLM_PROVIDER = os.environ.get("DH_LLM_PROVIDER", "").strip().lower()
     LLM_PROTOCOL = os.environ.get("DH_LLM_PROTOCOL", "openai").strip().lower()
     LLM_API_KEY = os.environ.get("DH_LLM_API_KEY", "").strip()

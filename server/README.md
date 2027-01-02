@@ -161,6 +161,8 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
   server/.venv/bin/python -m mlx_lm.server \
   --model $HOME/models/Qwen3.5-4B-4bit \
   --host 127.0.0.1 --port 1235
+# 可选：挂载本地训练的 LoRA 适配器（目录需含 adapter_config.json 与 adapters.safetensors）
+#   --adapter-path <你的私有适配器目录>
 ```
 
 踩坑记录：
@@ -398,6 +400,7 @@ openssl x509 -in cert.pem -noout -fingerprint -sha256
 | `DH_LLM_BASE_URL` | `http://127.0.0.1:1235/v1` | OpenAI 兼容端点（**mlx-lm**；LM Studio 1234 会让思考型模型空回复） |
 | `DH_LLM_MODEL` | `qwen3.5-4b` | 模型名（用于 `/models` 可用性探测） |
 | `DH_LLM_SERVED_ID` | `""` | 请求体 `model` 字段实际取值（mlx-lm 需填模型目录绝对路径）。留空时 `available()` 仍按服务可达判定 |
+| `DH_LLM_ADAPTER_PATH` | `""` | 可选 mlx-lm LoRA 适配器目录（`--adapter-path`，含 `adapter_config.json` 与 `adapters.safetensors`）；空=只用基座；目录无效会告警并回退基座；仅 `mlx` 后端生效 |
 | `DH_LLM_PORT` | `1235` | start-all.sh 拉起 mlx-lm 用的端口 |
 | `DH_OLLAMA_URL` / `DH_OLLAMA_MODEL` | — | 旧变量名兼容，会覆盖 `DH_LLM_*` |
 

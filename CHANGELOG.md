@@ -5,6 +5,26 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.0] - 2027-01-02
+
+### 新增
+
+- **Mac 本地清洗可选 LoRA 适配器**：新增 `DH_LLM_ADAPTER_PATH=<目录>`（目录含 `adapter_config.json` 与 `adapters.safetensors`）。仅 `mlx` 后端生效，`llama` 后端忽略；启动 `mlx_lm.server` 时传 `--adapter-path`，请求体同时携带 `adapters` 字段（mlx-lm server 的 `--adapter-path` 只在 `model="default_model"` 时自动生效，生产请求使用模型目录绝对路径，不显式带该字段会静默不加载适配器）。目录无效会告警并回退基座；留空只用基座。
+- **配置与示例**：`CONFIG_SCHEMA` 新增「本地 LoRA 适配器（可选）」；`server/env.local.example`、README、`server/README.md`、`docs/deployment.md` 补充用法与私有语料边界。
+- **私有训练资产分离**：私有语料、训练数据、权重与适配器统一放在仓库外专用目录（目录名与内容不入库、不提交）；仓库内旧的 `lora/`、`training-windows/` 已迁出，`.gitignore` 继续排除。
+
+### 训练与评测记录（私有语料，不入库）
+
+- 环境：Apple Silicon 32GB + MLX 0.33.0 + mlx-lm 0.32.2；Qwen3.5-4B 4bit 解量化为 fp16；LoRA rank 8 / scale 2.0 / 最后 8 层、`mask-prompt`、`grad-checkpoint`、`clear-cache-threshold=256M`、batch 1、seq 448、420 iters。
+- 资源：训练进程与系统峰值约 13–14 GB wired，未触发 swap 失控；最终适配器 15 MB。
+- A/B（私有留出集 48 条，不含训练日期）：适配器未超过基座（去口气率下降、输出更接近原始口语），**未启用适配器**，线上继续使用基座模型。训练脚本、数据、适配器与逐样本评测保留在仓库外私有目录。
+
+### 验证
+
+- Gradle `:app:testDebugUnitTest :app:assembleRelease` 通过，JVM 单测 12/12；APK 79,238,199 字节（约 75.57 MiB），SHA256 `58ac20945c5b403ff5d60aff901f686bcd826e69b77b028f3b35635261690465`（versionCode 164）。
+- 真机 Redmi 25053RT47C（Android 17）覆盖安装 `versionName=0.6.0`：双前台服务运行、采集正常，未覆盖用户数据。
+- 服务端：适配器加载路径用独立临时实例验证（`adapters` 字段可使输出与基座产生差异；无适配器或无效目录回退基座），生产 1235 未加载适配器。
+
 ## [0.5.1] - 2027-01-02
 
 ### 修复

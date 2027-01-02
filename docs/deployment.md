@@ -83,7 +83,18 @@ curl -sk --noproxy '*' https://127.0.0.1:8766/v1/health
 
 > 首次启动会生成自签证书，`curl` 需要 `-k`。
 
-### 2.4 数据目录
+### 2.4 可选：Mac 本地 LoRA 清洗适配器
+
+Mac 的 mlx-lm 后端支持挂载本地训练的 LoRA 适配器（`DH_LLM_ADAPTER_PATH=<适配器目录>`，目录需有
+`adapter_config.json` 与 `adapters.safetensors`）。适配器只改清洗风格，不替代基座模型；不配置时只用基座。
+仅 `mlx` 后端生效（`llama` 后端忽略）；路径无效时服务端会告警并自动回退基座，不影响清洗链路。
+
+- **本仓库不提供训练语料与适配器权重**。私有语料、训练数据与适配器请放在仓库外目录，不要提交到仓库。
+- 自备数据可用 `mlx_lm.lora`（Apple Silicon + MLX，`--mask-prompt`、`--grad-checkpoint`、
+  `--clear-cache-threshold` 控制内存，`max-seq-length` 按样本长度裁剪）训练成上述目录格式，再填到 `DH_LLM_ADAPTER_PATH`。
+- 修改该配置后需重启本地模型后端（或在处理窗口内等服务重启）才会生效。
+
+### 2.5 数据目录
 
 ```
 ~/Library/Application Support/DigitalHuman/

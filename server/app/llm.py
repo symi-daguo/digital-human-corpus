@@ -189,6 +189,11 @@ def _chat_openai(system: str, user: str,
         # mlx-lm（Qwen3.5 思考型模型）：关闭思考，直接出正文。
         # 云端厂商不认识这个字段，发了可能被拒，所以只在本地加。
         body["chat_template_kwargs"] = {"enable_thinking": False}
+    adapter = _active_adapter_path()
+    if adapter:
+        # mlx-lm server 的 --adapter-path 仅在请求 model="default_model" 时自动生效；
+        # 生产请求用模型目录绝对路径作为 model，因此显式在请求体带 adapters 才真正加载适配器。
+        body["adapters"] = adapter
     req = urllib.request.Request(
         f"{config.llm_base_url()}/chat/completions",
         data=json.dumps(body).encode("utf-8"),
@@ -1263,6 +1268,19 @@ def _model_dir() -> str:
     return (config.LLM_SERVED_ID or "").strip()
 
 
+def _active_adapter_path() -> str:
+    """当前应使用的本地 LoRA 适配器目录；未配置/云端/非 mlx/目录无效时返回空串。"""
+    if config.llm_is_cloud() or config.LLM_BACKEND != "mlx":
+        return ""
+    raw = (getattr(config, "LLM_ADAPTER_PATH", "") or "").strip()
+    if not raw:
+        return ""
+    ap = Path(raw).expanduser()
+    if ap.is_dir() and (ap / "adapter_config.json").is_file() and (ap / "adapters.safetensors").is_file():
+        return str(ap)
+    return ""
+
+
 # ---------------------------------------------------------------- 后端日志
 # 旧实现每次 spawn 都 open(llm.log, "ab") 直接把子进程 stdout/stderr 灌进去：
 #   * 不轮转 → 7MB / 11 万行，1717 条 BrokenPipe/InterruptedError traceback 刷屏
@@ -1513,6 +1531,18 @@ def _spawn_backend() -> bool:
     bundled_py = here.parent / "python" / "bin" / "python3"
     try:
         config.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        # 可选 LoRA 适配器：只对 mlx 后端传 --adapter-path；目录不存在时回退基座并告警，
+        # 绝不让错误的私有路径把本地清洗整体拖死（服务继续用基座）。
+        adapter = ""
+        raw_adapter = (getattr(config, "LLM_ADAPTER_PATH", "") or "").strip()
+        if raw_adapter:
+            ap = Path(raw_adapter).expanduser()
+            if config.LLM_BACKEND == "llama":
+                log.warning("DH_LLM_ADAPTER_PATH 仅支持 mlx 后端（safetensors 适配器），llama 后端忽略")
+            elif ap.is_dir() and (ap / "adapter_config.json").is_file() and (ap / "adapters.safetensors").is_file():
+                adapter = str(ap)
+            else:
+                log.warning("DH_LLM_ADAPTER_PATH 无效（缺少 adapter_config.json/adapters.safetensors），回退基座: %s", ap)
         if config.LLM_BACKEND == "llama":
             exe = _find_llama_server()
             if not exe:
@@ -1529,10 +1559,12 @@ def _spawn_backend() -> bool:
                    "-c", "8192", "-t", "8", "--parallel", "1",
                    "--no-warmup", "--reasoning", "off"]
         elif script.is_file() and bundled_py.is_file():
-            cmd = [str(script), model, str(port)]
+            cmd = [str(script), model, str(port)] + ([adapter] if adapter else [])
         else:
             cmd = [sys.executable, "-m", "mlx_lm.server",
                    "--model", model, "--port", str(port), "--host", "127.0.0.1"]
+            if adapter:
+                cmd += ["--adapter-path", adapter]
         kwargs: dict = {}
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
