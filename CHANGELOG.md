@@ -5,6 +5,31 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.1] - 2027-01-02
+
+### 修复
+
+- **Mac 打包脚本覆盖启动器导致适配器支持丢失**：`macapp/Scripts/build.sh` 原先在内嵌 Python 步骤后又用 heredoc 重写一遍 `run-llm.sh`，把 `server/run-llm.sh` 里的第三参（LoRA 适配器目录）静默覆盖成旧版。改为直接复制 `server/run-llm.sh`（唯一来源），自检新增 3 项：`run-llm.sh` 含 `--adapter-path`、`config.py` 含 `DH_LLM_ADAPTER_PATH`、`llm.py` 请求体含 `adapters`。
+- **文档表述对齐实测**：适配器配置在窗口内后端运行时下一次请求即自动切换（清空或移除即回基座），无需重启后端；更新 schema 帮助文案与部署文档。
+
+### 新增测试
+
+- `server/tests/test_core.py` 新增 `AdapterPathTests`：覆盖目录/文件校验、`llama`/无效路径忽略，以及 `_chat_openai` 在有效/无效适配器下是否正确带或不带 `adapters` 字段。
+
+### 验证（全部通过）
+
+- **服务端单测**：`python3 -m unittest discover -s server/tests` → **96/96 通过**（含新增 2 条）。
+- **安卓**：`:app:testDebugUnitTest :app:assembleRelease` 通过，JVM 单测 **12/12**；APK 79,238,199 字节（约 75.57 MiB），SHA256 `77f0aefe17f32ec6f5baa3d5c40a6504c96025e08e526970948cd148de83ba58`（versionCode 165）。
+- **Mac 桌面端实装**：0.6.1 桌面包重新构建、自检 12 项全过、ad-hoc 签名校验通过并安装到 `/Applications/数字人服务.app`，LaunchAgent 重新加载后 `/api/health`（HTTPS 8766 与 HTTP 8767）均为 `ok`，`/api/console/state` 返回 `service.version = 0.6.1`；安装后的 `run-llm.sh`、`llm.py`、`config.py` 与仓库逐字节一致。生产 `env.local` 未配置适配器，线上继续跑基座模型。
+- **适配器链路端到端**：用独立临时模型服务（不占生产 1235）验证安装包内 `llm.py`：配置有效适配器时输出与基座不同，清空配置即回基座（实测验证窗口内热切换）。该测试适配器 A/B 质量未达标，验证后已删除。
+- **手机真机**：Redmi 25053RT47C（Android 17）覆盖安装 `versionCode=165` / `0.6.1`，双前台服务与采集运行正常、PSS 约 132 MB、SwapPSS 约 212 KB，FATAL/应用 Error 0；Mac 当日 `api.log`、`llm.log` 错误 0。
+
+### 清理（仓库外私有训练目录）
+
+- 删除确定不再使用的 **2.0 GB Granite V5 实验权重**（当前无任何配置/进程引用）、维度不兼容的 v1/v2 LoRA、A/B 未达标的 v3 适配器与中间数据/日志；私有目录从 18 GB（含解压权重）收敛至约 523 MB（主要为可复用 Python/MLX 环境）。
+- 目录重新归类为：`corpus_sources/`（术语表与教师样本源）、`data/`（统一生产提示词的 train/valid/test_gold/test_prod）、`scripts/`（`build_dataset.py` / `train_lora.sh` / `eval_model.py`）、`venv/`、`logs/`、`eval/ab_summary.json`。
+- 三个脚本均实跑验证：重新构建的数据集与先前切分数完全一致（train 2437 / valid 288 / test_gold 48 / test_prod 526），`train_lora.sh` 通过语法检查，`eval_model.py` 参数入口正常。
+
 ## [0.6.0] - 2027-01-02
 
 ### 新增

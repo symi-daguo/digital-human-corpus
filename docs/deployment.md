@@ -92,7 +92,7 @@ Mac 的 mlx-lm 后端支持挂载本地训练的 LoRA 适配器（`DH_LLM_ADAPTE
 - **本仓库不提供训练语料与适配器权重**。私有语料、训练数据与适配器请放在仓库外目录，不要提交到仓库。
 - 自备数据可用 `mlx_lm.lora`（Apple Silicon + MLX，`--mask-prompt`、`--grad-checkpoint`、
   `--clear-cache-threshold` 控制内存，`max-seq-length` 按样本长度裁剪）训练成上述目录格式，再填到 `DH_LLM_ADAPTER_PATH`。
-- 修改该配置后需重启本地模型后端（或在处理窗口内等服务重启）才会生效。
+- 处理窗口内模型后端在跑时，下一次请求会自动按新配置切换（改目录、清空/移除都生效）；窗口外模型未拉起时，下次拉起自动带上。
 
 ### 2.5 数据目录
 

@@ -211,23 +211,9 @@ EOF
 
 # 文字模型（mlx-lm）。与 API 分成两个进程：LLM 显存压力大、偶发崩溃，
 # 独立进程才能在它挂掉时单独重启，不影响收音频与转写。
-cat > "$RES/server/run-llm.sh" <<'EOF'
-#!/usr/bin/env bash
-# 由 Swift 外壳调用。$1 = 模型目录，$2 = 端口
-set -euo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
-RES="$(cd "$HERE/.." && pwd)"
-export PYTHONPATH="$RES/site-packages"
-export PYTHONHOME="$RES/python"
-export PYTHONNOUSERSITE=1
-unset PYTHONDONTWRITEBYTECODE
-export PYTHONPYCACHEPREFIX="$HOME/Library/Caches/DigitalHuman/pycache"
-# 必须是 mlx_lm.server 而不是 `mlx_lm server`：后者的子命令表（mlx_lm/cli.py）
-# 里没有 server 这一项，会直接报 invalid choice。生产脚本 start-all.sh 用的是
-# 前者，这里保持一致。
-exec "$RES/python/bin/python3" -m mlx_lm.server \
-  --model "$1" --port "${2:-1235}" --host 127.0.0.1
-EOF
+# 直接复用 server/run-llm.sh 作为唯一来源：以前这里用 heredoc 重写一遍，
+# 会把服务端对第三参（LoRA 适配器目录）的支持静默覆盖回旧版，打包后失效。
+cp -f "$SERVER/run-llm.sh" "$RES/server/run-llm.sh"
 chmod +x "$RES/server/run-app.sh" "$RES/server/run-llm.sh"
 
 # ---------------------------------------------------------------- 10. 自检
@@ -256,6 +242,9 @@ chk "菜单栏状态项图标已就位（运行/未运行两份）" \
     '[ -f "$RES/MenuBarIcon.png" ] && [ -f "$RES/MenuBarIconIdle.png" ]'
 # 缺 VERSION 不会报错，只会让界面上的版本号显示 "unknown"（静默失真）
 chk "版本号文件已就位" '[ -f "$RES/VERSION" ] && [ -n "$(cat "$RES/VERSION")" ]'
+chk "run-llm.sh 支持适配器参数" 'grep -q -- "--adapter-path" "$RES/server/run-llm.sh"'
+chk "config.py 支持 DH_LLM_ADAPTER_PATH" 'grep -q "DH_LLM_ADAPTER_PATH" "$RES/server/app/config.py"'
+chk "llm.py 请求带 adapters 字段" 'grep -q "body\[\"adapters\"\]" "$RES/server/app/llm.py"'
 # 依赖缺一个，服务起不来时日志只会有一行 ModuleNotFoundError
 chk "关键依赖已安装" \
   '[ -d "$RES/site-packages/fastapi" ] && [ -d "$RES/site-packages/sherpa_onnx" ] && [ -d "$RES/site-packages/mlx_lm" ]'

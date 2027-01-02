@@ -1097,7 +1097,7 @@ CONFIG_SCHEMA: list[dict] = [
         {"name": "DH_LLM_ADAPTER_PATH", "label": "本地 LoRA 适配器（可选）", "type": "text",
          "hot": False, "local_only": True,
          "help": "mlx-lm 的 --adapter-path 目录（含 adapter_config.json 与 adapters.safetensors）。"
-                 "留空只用基座；私有训练产物请放仓库外目录，修改后需重启本地模型后端生效。"},
+                 "留空只用基座；私有训练产物请放仓库外目录。窗口内后端运行时下次请求自动切换，窗口外下次拉起生效。"},
         {"name": "DH_LLM_TIMEOUT", "label": "超时（秒）", "type": "int", "hot": True,
          "default": "300", "min": 30, "max": 1800,
          "help": "本地 4B 模型出长正文需要时间，默认 300 秒。"},

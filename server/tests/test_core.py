@@ -498,6 +498,70 @@ class BackendLogRotation(unittest.TestCase):
             llm._backend_logger_obj = old_obj
 
 
+class AdapterPathTests(unittest.TestCase):
+    """DH_LLM_ADAPTER_PATH 解析与 OpenAI 请求体 adapters 字段。"""
+
+    def test_active_adapter_path_rules(self):
+        from app import llm
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            (d / "adapter_config.json").write_text("{}")
+            (d / "adapters.safetensors").write_bytes(b"x")
+            with mock.patch.object(config, "LLM_BACKEND", "mlx"), \
+                    mock.patch.object(config, "LLM_PROVIDER", "local"), \
+                    mock.patch.object(config, "LLM_ADAPTER_PATH", str(d)):
+                self.assertEqual(llm._active_adapter_path(), str(d))
+            with mock.patch.object(config, "LLM_BACKEND", "llama"), \
+                    mock.patch.object(config, "LLM_PROVIDER", "local"), \
+                    mock.patch.object(config, "LLM_ADAPTER_PATH", str(d)):
+                self.assertEqual(llm._active_adapter_path(), "")
+            with mock.patch.object(config, "LLM_BACKEND", "mlx"), \
+                    mock.patch.object(config, "LLM_PROVIDER", "local"), \
+                    mock.patch.object(config, "LLM_ADAPTER_PATH", str(d / "missing")):
+                self.assertEqual(llm._active_adapter_path(), "")
+
+    def test_chat_openai_adapters_field(self):
+        import json as _json
+        from app import llm
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return _json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
+
+        captured = []
+
+        class _Opener:
+            def open(self, req, timeout=0):
+                captured.append(_json.loads(req.data.decode("utf-8")))
+                return _Resp()
+
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            (d / "adapter_config.json").write_text("{}")
+            (d / "adapters.safetensors").write_bytes(b"x")
+            for adir, expect_field in [(str(d), True), (str(d / "bad"), False)]:
+                captured.clear()
+                with mock.patch.object(config, "LLM_BACKEND", "mlx"), \
+                        mock.patch.object(config, "LLM_PROVIDER", "local"), \
+                        mock.patch.object(config, "LLM_BASE_URL", "http://127.0.0.1:1249/v1"), \
+                        mock.patch.object(config, "LLM_SERVED_ID", "/fake/model"), \
+                        mock.patch.object(config, "LLM_ADAPTER_PATH", adir), \
+                        mock.patch.object(llm, "_opener", return_value=_Opener()):
+                    got = llm._chat_openai("sys", "user")
+                    self.assertEqual(got, "ok")
+                self.assertEqual(len(captured), 1)
+                if expect_field:
+                    self.assertEqual(captured[0].get("adapters"), str(d))
+                else:
+                    self.assertNotIn("adapters", captured[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

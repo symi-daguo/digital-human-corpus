@@ -4,11 +4,11 @@
 
 全部在本机完成，不上传云端。适合门店或办公空间做**长期对话语料沉淀**：谁在什么时候说了什么，一天结束得到一份可读的书面稿。
 
-**当前版本：0.6.0**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
+**当前版本：0.6.1**（根目录 `VERSION` 为唯一来源，`tools/check-version.sh` 校验各端与在线展示页版本一致）。
 
 > **在线宣传页与免费下载**：**[https://www.cnsymi.cn/digital-human-corpus/](https://www.cnsymi.cn/digital-human-corpus/)**（界面预览、Android 与 Windows/Linux 正式安装包下载、SHA256 校验值与许可说明；源文件在 `docs/showcase/`，版本随 `bump-version.sh` 同步，Release 资产上传后运行 `python3 tools/update-showcase-hashes.py` 回填官方大小与哈希，`--check` 只核对不写入）。
 
-> **发布说明**：Android 0.6.0 安装包（arm64）在 Release **`android-v0.6.0`**，Windows / Linux 桌面壳在 **`desktop-v0.6.0`**（均与主线 `0.6.0` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
+> **发布说明**：Android 0.6.1 安装包（arm64）在 Release **`android-v0.6.1`**，Windows / Linux 桌面壳在 **`desktop-v0.6.1`**（均与主线 `0.6.1` 同源构建；推送 `desktop-v*` 标签触发 GitHub Actions 构建桌面端）；旧版本 Release 在发布新版本后清理，避免误下载。
 >
 > **本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。**
 
@@ -109,7 +109,7 @@ digital-human-corpus/
 
 | 平台 | 后端 | 说明 |
 | --- | --- | --- |
-| macOS（Apple Silicon） | **MLX（默认）** + `Qwen3.5-4B-4bit` | 服务端按聚合窗口托管 mlx-lm 进程，窗口外自动释放内存；可选 `DH_LLM_ADAPTER_PATH=<仓库外适配器目录>` 挂载 LoRA |
+| macOS（Apple Silicon） | **MLX（默认）** + `Qwen3.5-4B-4bit` | 服务端按聚合窗口托管 mlx-lm 进程，窗口外自动释放内存；可选 `DH_LLM_ADAPTER_PATH=<仓库外适配器目录>` 挂载 LoRA（0.6.1 起桌面安装包内置该支持） |
 | macOS / Linux / Windows | **llama.cpp（可选）** | `DH_LLM_BACKEND=llama` + `DH_LLM_SERVED_ID=<gguf 路径>`；程序自动查找 PATH 或 `DH_LLAMA_SERVER` 指向的 `llama-server(.exe)` |
 | 任意平台 | 云端 OpenAI 兼容 API | 工作台设置里切换云模型；Windows / Linux 未装 `llama-server` 时使用此方式 |
 
@@ -355,7 +355,7 @@ bash tools/check-version.sh
 
 # 2) 服务存活（本地自签证书加 -k）
 curl -sk https://127.0.0.1:8766/v1/health
-# 期望：{"ok":true,"status":"ok","version":"0.6.0"}
+# 期望：{"ok":true,"status":"ok","version":"0.6.1"}
 
 # 3) 单元测试
 PYTHONPATH=server python3 -m unittest discover -s server/tests
