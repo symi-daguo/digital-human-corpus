@@ -46,7 +46,7 @@
 ```
 digital-human-corpus/
 ├── app/                    Android 客户端（Kotlin + Compose + Room + WorkManager）
-│   ├── app/src/main/assets/    kws/ 唤醒词、silero_vad.onnx、speaker/ 声纹分片、清洗 prompt
+│   ├── app/src/main/assets/    asr_light/ 轻量离线 ASR、kws/ 唤醒词、silero_vad.onnx、清洗 prompt
 │   └── runtime/            proot 运行环境安装模块（可选扩展）
 ├── server/                 FastAPI 服务（ASR / 聚类 / LLM 清洗 / 日报 / TTS / 对话）
 │   ├── app/                服务端核心模块
@@ -364,7 +364,7 @@ PYTHONPATH=server python3 -m unittest discover -s server/tests
 ## 十、常见问题（FAQ）
 
 **Q：仓库里为什么没有模型权重？**
-A：模型体积大、来源与许可各异，全部不入库。按 [`docs/deployment.md`](docs/deployment.md) 与 [`server/README.md`](server/README.md) 自行下载或准备。
+A：大模型权重不入库，按 [`docs/deployment.md`](docs/deployment.md) 与 [`server/README.md`](server/README.md) 自行下载或准备；已入库的小模型（轻量 ASR、唤醒词、Silero VAD，合计约 30 MB）与可选语音包清单见上表与 [`NOTICE.md`](NOTICE.md)。
 
 **Q：可以拿你们的训练脚本、训练数据或模型自己训练吗？**
 A：本仓库不提供训练脚本、训练数据或模型权重，使用者可使用自己的数据另行训练。
