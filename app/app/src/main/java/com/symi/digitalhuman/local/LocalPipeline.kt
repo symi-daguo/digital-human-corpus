@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit
  *
  * ## 调度契约（2026-11-30 定，按用户要求）
  *
- * 1. **ASR 常驻，立刻出原始稿**——录完一段就转写，不排队、不等清洗。
- *    229MB 的 int8 模型在 11GB 机型上常驻毫无压力，反复加载才是浪费（1-2 秒/次）。
+ * 1. **ASR 随叫随到**——录完一段就转写，不排队、不等清洗。轻/中量后端（轻量 24MB、
+ *    SenseVoice 228MB）常驻；重型后端（精准包 Qwen3-ASR 约 1.5GB）按需加载、空闲 60 秒释放。
  * 2. **LLM 低优先级**——清洗只在「内存够 + 温度正常 + 没有待转写」时推进。
  * 3. **ASR 优先**——清洗循环通过 [shouldYieldLlm] 主动让位，绝不阻塞录音转写。
  * 4. **内存门控**——可用内存低于 [LLM_MIN_AVAIL_MB] 时不加载/释放 LLM。
@@ -59,19 +59,23 @@ object LocalPipeline {
     }
     @Volatile
     private var idleReleaseFuture: ScheduledFuture<*>? = null
+    /** 每次取消/重排自增；已开始排队等锁的旧释放任务用代数判过期，避免误关刚被重新使用的引擎。 */
+    private val idleGeneration = java.util.concurrent.atomic.AtomicLong(0)
 
     private fun cancelIdleRelease() {
+        idleGeneration.incrementAndGet()
         idleReleaseFuture?.cancel(false)
         idleReleaseFuture = null
     }
 
     private fun scheduleIdleRelease(engine: AsrEngine) {
         cancelIdleRelease()
+        val gen = idleGeneration.get()
         idleReleaseFuture = idleScheduler.schedule({
             runBlocking {
                 asrMutex.lock()
                 try {
-                    if (asr === engine) {
+                    if (gen == idleGeneration.get() && asr === engine) {
                         runCatching { engine.close() }
                         asr = null
                         Log.i(TAG, "ASR 重型后端空闲 ${HEAVY_IDLE_RELEASE_SEC}s，已释放内存")
@@ -97,7 +101,7 @@ object LocalPipeline {
     private val asrMutex = kotlinx.coroutines.sync.Mutex()
 
     /**
-     * ASR 阶段：**常驻不释放**，随叫随到。
+     * ASR 阶段：轻/中量后端常驻；重型后端（精准包）按需加载、空闲释放，见 [scheduleIdleRelease]。
      * 与 LLM 可以共存（229MB + 3.1GB 在 11GB 机型上没问题）。
      */
     suspend fun <T> withAsr(context: Context, block: (AsrEngine) -> T): T {

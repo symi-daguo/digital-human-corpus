@@ -1,6 +1,6 @@
 {
   "name": "digital-human-desktop",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -12,6 +12,6 @@
     "dev": "tauri dev"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.2"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

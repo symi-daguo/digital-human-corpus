@@ -5,6 +5,31 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.1] - 2027-01-02
+
+### 修复
+
+- **重型后端空闲释放竞态**：`LocalPipeline` 的空闲释放任务若已排队等锁，旧任务会在新一轮转写刚结束、引擎被重新调度时把引擎误关（下次转写白等 1-2 秒冷加载）。加 `idleGeneration` 代数令牌，取消/重排后旧任务自动作废。
+- **注释与实现对齐**：`LocalPipeline` 类头与 `withAsr` 注释仍写「ASR 常驻不释放」，更新为轻/中量常驻、重型后端按需加载/空闲释放的真实策略；`libs.versions.toml` 注释里的 Kotlin/KSP 版本号同步为 2.5.0 / 2.3.16。
+
+### 改进
+
+- **语音增强包下载主源切换**：与精准包一致，主源改为 GitHub Release 资产经 gh-proxy.com（站点直链自动回退），避免 cnsymi.cn 约 0.4 MB/s 的慢速下载。
+- **死代码清理**：删除 `ModelPackManager` 中无调用方的 `VOICE_PACK_ID`、`QWEN_PACK_ID`、`voiceInstalledBytes()`、`qwenInstalledBytes()`。
+
+### 技术栈（2027-01-02 核对官方源）
+
+- 桌面壳：`@tauri-apps/cli` 2.12.2 → **2.13.1**；Rust 锁文件 `tauri` 2.11.5 → **2.13.1**、`tauri-build` 2.8.1、`tauri-plugin-single-instance` 2.5.5、`tauri-plugin-autostart` 2.7.0；`cargo check` 通过。
+- Android：AGP 9.5.3、Kotlin 2.5.0、KSP 2.3.16、Compose BOM 2026.12.00、OkHttp 5.5.1、Ktor 3.6.3、sherpa-onnx 2.0.4 —— 核对 Google Maven / Maven Central / GitHub Releases 均为当前最新稳定版，无需升级。
+- 服务端：requirements 区间已覆盖 PyPI 最新（fastapi 0.170.9、starlette 1.11.2、uvicorn 0.58.0、pydantic 2.14.4、cryptography 51.0.1、sherpa-onnx 2.0.4、numpy 2.6.0、mlx-lm 0.32.2、mlx-audio 0.6.13、python-multipart 0.0.37）。
+- Node 要求不变：`engines.node >= 24`（本机 v26.13.1 执行 npm/tauri）。
+
+### 验证
+
+- Gradle `:app:testDebugUnitTest :app:assembleRelease` 通过，JVM 单测 12/12；APK **79,238,199 字节**（约 75.57 MiB），SHA256 `c90c088f5d3332082200230381640107eab892cdb43013c0aca9edb0bf964a0e`（versionCode 163）。
+- 真机 Redmi 25053RT47C（Android 17）覆盖安装 `versionName=0.5.1`：Guard/Capture 双前台服务运行、采集循环正常；精准包与增强包数据保留，ASR 后端自动为 qwen3；6.2s 英文样本冷加载 4.56s、热态 1.56s（RTF 0.25）文本正确；加载态 PSS 1.72 GB、空闲 60 秒释放后回落；无 FATAL/应用 Error。
+- 桌面壳 `cargo check` 通过（tauri 2.13.1）。
+
 ## [0.5.0] - 2027-01-01
 
 ### 新增

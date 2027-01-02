@@ -28,7 +28,7 @@ coroutinesTest = "1.11.0"
 
 [libraries]
 # 供 root build.gradle.kts 的 buildscript 使用：AGP 9 内置 Kotlin 版本较旧，
-# 显式声明才能锁到 Kotlin 2.4.21 / KSP 2.3.15。
+# 显式声明才能锁到 Kotlin 2.5.0 / KSP 2.3.16。
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 ksp-gradle-plugin = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 

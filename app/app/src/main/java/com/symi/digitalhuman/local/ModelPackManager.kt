@@ -24,7 +24,6 @@ import java.util.zip.ZipInputStream
 object ModelPackManager {
 
     private const val TAG = "ModelPackManager"
-    const val VOICE_PACK_ID = "voice"
     const val VOICE_URL =
         "https://www.cnsymi.cn/digital-human-corpus/models/phone-voice-pack-v1.zip"
     const val VOICE_SHA256 =
@@ -33,10 +32,9 @@ object ModelPackManager {
     const val VOICE_UI_SIZE = "约 188 MB 下载 / 解压约 266 MB"
     const val VOICE_URL_GH =
         "https://gh-proxy.com/https://github.com/symi-daguo/digital-human-corpus/releases/download/model-packs-v1/phone-voice-pack-v1.zip"
-    val VOICE_URLS = listOf(VOICE_URL, VOICE_URL_GH)
+    val VOICE_URLS = listOf(VOICE_URL_GH, VOICE_URL)
 
     // 0.5.0 新增：精准语音包（Qwen3-ASR-0.6B int8，离线终稿精度最高，按需加载、空闲释放）
-    const val QWEN_PACK_ID = "qwen3"
     const val QWEN_URL =
         "https://www.cnsymi.cn/digital-human-corpus/models/qwen3-asr-pack-v1.zip"
     /** 主源：GitHub Release 资产经 gh-proxy（实测 20MB/s+）；站点直链作回退。 */
@@ -67,12 +65,6 @@ object ModelPackManager {
         return File(dir, "sensevoice/model.int8.onnx").let { it.isFile && it.length() > 0L } &&
             File(dir, "sensevoice/tokens.txt").let { it.isFile && it.length() > 0L } &&
             File(dir, "speaker/speaker_ecapa.onnx").let { it.isFile && it.length() > 0L }
-    }
-
-    fun voiceInstalledBytes(ctx: Context): Long {
-        val dir = voicePackDir(ctx)
-        if (!dir.isDirectory) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
     data class VoiceRecommendation(
@@ -174,12 +166,6 @@ object ModelPackManager {
             File(dir, "decoder.int8.onnx").let { it.isFile && it.length() > 0L } &&
             File(dir, "tokenizer/vocab.json").let { it.isFile && it.length() > 0L } &&
             File(dir, "tokenizer/merges.txt").let { it.isFile && it.length() > 0L }
-    }
-
-    fun qwenInstalledBytes(ctx: Context): Long {
-        val dir = qwenPackDir(ctx)
-        if (!dir.isDirectory) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
     data class QwenRecommendation(
